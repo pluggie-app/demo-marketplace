@@ -2,6 +2,7 @@
   "name": "pluggie-demo-marketplace",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -13,7 +14,8 @@
     "proof": "tsx --env-file=.env src/proof.ts",
     "proof:membership": "tsx --env-file=.env src/proof-membership.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check": "npm run typecheck && npm test"
   },
   "dependencies": {
     "openapi-fetch": "0.17.0",

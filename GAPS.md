@@ -1,6 +1,6 @@
 # Marketplace demo: gaps
 
-Found while building Loomhaven on the live sandbox. Each is also in `.docs/BACKLOG.md` (MKT-*).
+Found while building Loomhaven on the live sandbox.
 
 - **Commerce is unavailable in the sandbox and has no order operation.** Carts and orders are Content collections here, priced from Catalog. A real Commerce service would own both.
 - **Search is not available in the sandbox.** Filtering, facets and sorting run in the app over the Catalog list.
@@ -24,7 +24,7 @@ Found while building Loomhaven on the live sandbox. Each is also in `.docs/BACKL
 - **A shopper cannot cancel an incomplete checkout.** An abandoned 3-D Secure step leaves an `incomplete` subscription with no `me` operation to drop it.
 - **The portal needs two manual steps:** `portalReturnOrigins` is a setting (the setup sets it), and `SUBSCRIPTIONS_PORTAL_SECRET` is a platform secret, so `portal-links` answers `E_UNCONFIGURED` until someone sets it.
 - **`pluggie.yaml` does not cover Subscriptions** plans, prices or settings, so `npm run up` creates them through operations.
-- **The SDK schema in `web/src/pluggie/schema/subscriptions.ts` is the pre-#515 copy;** the starter kit refresh in PR #515 replaces it. The Worker does not use it.
+- **The SDK schema in `web/src/pluggie/schema/subscriptions.ts` is an older copy;** the current one is in the starter app. The Worker does not use it.
 - **Unverified against a live backend:** the MCP tool names (`subscriptions_plans_create`, `subscriptions_can`, `subscriptions_portal_link` and the rest, inferred from the operation names) and the feature keys `subscriptions` and `pluggie-auth`.
 - **Live deploy and proof are owed.** The membership is unit-tested against an in-memory backend only, and the Worker was not deployed.
 - **Shipping asks Auth on every cart.** The Worker remembers a shopper with no account for a minute, per isolate, so Auth's sign-in limit is not hit. A shopper who joins through another isolate can pay shipping for up to a minute.

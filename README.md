@@ -8,7 +8,7 @@ Loomhaven is an original marketplace for handmade goods: five makers, fifteen pr
 ## Quickstart
 
 ```bash
-cd demos/marketplace && cp .env.example .env   # fill PLUGGIE_TOKEN and PLUGGIE_APP_ID
+git clone https://github.com/pluggie-app/demo-marketplace && cd demo-marketplace && cp .env.example .env   # fill PLUGGIE_TOKEN and PLUGGIE_APP_ID
 npm ci && npm run up                           # features, plugins, config, templates, webhooks
 npm run seed && npm run proof                  # data, then one full order through the API
 ```
@@ -83,7 +83,7 @@ A membership with two plans: `circle-monthly` ($8.00, 14-day free trial) and `ci
 
 ## How it fits together
 
-- `pluggie.yaml` is the content half of the backend (collections, fields). `npm run up` applies it, then turns the services on and creates templates, event types and the job. Spec 62 covers only content today; see [GAPS.md](GAPS.md).
+- `pluggie.yaml` is the content half of the backend (collections, fields). `npm run up` applies it, then turns the services on and creates templates, event types and the job. It covers only content today; see [GAPS.md](GAPS.md).
 - Every call from setup, seed, proof and the Worker goes through one door: `POST /api/mcp` with an environment token. The Worker keeps that token as a secret; the browser never sees it.
 - Shoppers sign in with an email. The Worker issues an HMAC-signed cookie, because Pluggie has no end-user identity yet.
 - Checkout reserves stock, creates the order, takes the test payment, commits the stock, then notifies. A failed payment releases the reservation and cancels the order.
@@ -101,5 +101,9 @@ Payments are test mode only: no card, no money moves.
 
 - Verified live: `up`, `seed` and `proof` on the `dev` sandbox environment, and checkout through the deployed Worker.
 - Not yet verified on a brand-new environment: `pluggie.yaml` is the export of the live environment, and `up` is rerunnable there, but a from-scratch run on a second environment has not been done.
-- The Makers' Circle is built and unit-tested against an in-memory backend. It needs Pluggie PR #515 (Subscriptions) merged and deployed: a live deploy of the Worker and a live `proof:membership` run are owed, and the MCP tool names and feature keys it uses are unverified against a backend.
+- The Makers' Circle is built and unit-tested against an in-memory backend. It needs a Pluggie with Subscriptions: a live deploy of the Worker and a live `proof:membership` run are owed, and the MCP tool names and feature keys it uses are unverified against a backend.
 - The shop is a public demo: sign in with a made-up email, never real details.
+
+## License
+
+MIT

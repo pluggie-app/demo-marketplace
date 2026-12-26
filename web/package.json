@@ -1,8 +1,9 @@
 {
   "name": "loomhaven-web",
   "private": true,
-  "type": "module",
   "description": "The Loomhaven storefront: a Cloudflare Worker that serves the pages and talks to Pluggie.",
+  "license": "MIT",
+  "type": "module",
   "scripts": {
     "deploy": "cf deploy"
   },

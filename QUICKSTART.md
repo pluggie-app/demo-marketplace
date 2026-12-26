@@ -5,7 +5,7 @@ You need Node 22+, a Pluggie project with an environment (the free sandbox works
 ## 1. Backend
 
 ```bash
-cd demos/marketplace
+git clone https://github.com/pluggie-app/demo-marketplace && cd demo-marketplace
 cp .env.example .env
 # edit .env: PLUGGIE_TOKEN, PLUGGIE_APP_ID
 npm ci
@@ -14,7 +14,7 @@ npm run seed
 npm run proof
 ```
 
-`npm run up` also creates the Makers' Circle plans and needs a backend with Subscriptions (Pluggie PR #515). After the Worker's `PLUGGIE_PROJECT` is set in `.env` as `PLUGGIE_ENV_ID`, `npm run proof:membership` walks a trial, an upgrade preview, cancel and resume, a 3-D Secure card and a decline.
+`npm run up` also creates the Makers' Circle plans and needs a backend with Subscriptions. After the Worker's `PLUGGIE_PROJECT` is set in `.env` as `PLUGGIE_ENV_ID`, `npm run proof:membership` walks a trial, an upgrade preview, cancel and resume, a 3-D Secure card and a decline.
 
 `proof` ends with the order number, the amount paid, the stock change, the shipped and delivered steps, a verified review and the shopper's inbox.
 
