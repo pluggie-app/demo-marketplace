@@ -9,6 +9,11 @@ export const ACTIONS = {
   "refund.ask": "Asked for a refund",
   "refund.approve": "Approved a refund",
   "refund.decline": "Declined a refund",
+  "dispute.open": "Opened a dispute",
+  "dispute.take": "Took a dispute",
+  "dispute.release": "Gave a dispute back",
+  "dispute.message": "Wrote in a dispute",
+  "dispute.reject": "Closed a dispute without a refund",
 } as const;
 export type Action = keyof typeof ACTIONS;
 

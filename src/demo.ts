@@ -1,4 +1,6 @@
 import { z } from "zod";
+import type { DisputeStatus, Outcome, Problem } from "./dispute-list.ts";
+import type { Side } from "./disputes.ts";
 import type { Mcp } from "./mcp.ts";
 import { PRODUCTS, SHIPPING_CENTS, CURRENCY, VENDORS, skusOf } from "./model.ts";
 import { parcelData, splitByMaker, type OrderLine } from "./orders.ts";
@@ -84,29 +86,126 @@ const BUYERS: readonly ShipTo[] = [
   { name: "Jonas Sample", address: "27 Example Close", city: "Ithaca", postcode: "14850" },
 ];
 
-type Draft = [buyer: number, age: number, lines: [sku: string, qty: number][], rest?: Partial<SampleOrder>];
+type Draft = [
+  buyer: number,
+  age: number,
+  lines: [sku: string, qty: number][],
+  rest?: Partial<SampleOrder>,
+];
 const MARKET: readonly Draft[] = [
   [5, 0.05, [["amber-candle-classic", 2]]],
-  [6, 0.12, [["hearth-throw-rust", 1], ["dusk-taper-honey", 2]]],
+  [
+    6,
+    0.12,
+    [
+      ["hearth-throw-rust", 1],
+      ["dusk-taper-honey", 2],
+    ],
+  ],
   [7, 0.2, [["tideline-ring-7", 1]]],
-  [1, 0.3, [["fieldnotes-book-sage", 3], ["brass-pencil-long", 1]]],
-  [8, 0.9, [["oakstem-lamp-smoked", 1], ["amber-candle-grand", 1]]],
+  [
+    1,
+    0.3,
+    [
+      ["fieldnotes-book-sage", 3],
+      ["brass-pencil-long", 1],
+    ],
+  ],
+  [
+    8,
+    0.9,
+    [
+      ["oakstem-lamp-smoked", 1],
+      ["amber-candle-grand", 1],
+    ],
+  ],
   [9, 1.2, [["pebble-pendant-45cm", 1]]],
-  [2, 1.6, [["market-tote-natural", 2], ["letterpress-cards-tides", 1]], { shipped: 1 }],
-  [10, 2.1, [["tidepool-bowl-small", 1], ["fieldday-towel-hand", 2]]],
+  [
+    2,
+    1.6,
+    [
+      ["market-tote-natural", 2],
+      ["letterpress-cards-tides", 1],
+    ],
+    { shipped: 1 },
+  ],
+  [
+    10,
+    2.1,
+    [
+      ["tidepool-bowl-small", 1],
+      ["fieldday-towel-hand", 2],
+    ],
+  ],
   [3, 2.4, [["sandbar-studs-bright", 1]], { shipped: 1 }],
-  [5, 3.6, [["hearth-throw-charcoal", 1], ["harbour-mug-slate", 2]], { shipped: 1, stuck: "threadwell" }],
+  [
+    5,
+    3.6,
+    [
+      ["hearth-throw-charcoal", 1],
+      ["harbour-mug-slate", 2],
+    ],
+    { shipped: 1, stuck: "threadwell" },
+  ],
   [4, 4.2, [["oakstem-lamp-natural", 1]]],
   [6, 4.8, [["letterpress-cards-botanical", 2]], { shipped: 1, delivered: 3 }],
-  [7, 5.5, [["ridge-vase-bone", 1], ["amber-candle-travel", 2]], { shipped: 1, delivered: 4 }],
-  [8, 6.3, [["tideline-ring-8", 1], ["sandbar-studs-oxidised", 1]], { shipped: 2 }],
+  [
+    7,
+    5.5,
+    [
+      ["ridge-vase-bone", 1],
+      ["amber-candle-travel", 2],
+    ],
+    { shipped: 1, delivered: 4 },
+  ],
+  [
+    8,
+    6.3,
+    [
+      ["tideline-ring-8", 1],
+      ["sandbar-studs-oxidised", 1],
+    ],
+    { shipped: 2 },
+  ],
   [9, 7.1, [["fieldday-towel-bath", 2]], { shipped: 1, delivered: 5 }],
   [10, 8.4, [["harbour-mug-moss", 4]], { shipped: 2, delivered: 5 }],
-  [1, 9.6, [["brass-pencil-short", 1], ["fieldnotes-book-plum", 2]], { shipped: 1, delivered: 4 }],
+  [
+    1,
+    9.6,
+    [
+      ["brass-pencil-short", 1],
+      ["fieldnotes-book-plum", 2],
+    ],
+    { shipped: 1, delivered: 4 },
+  ],
   [2, 12.2, [["hearth-throw-oatmeal", 1]], { shipped: 2, delivered: 6 }],
-  [3, 14.7, [["pebble-pendant-60cm", 1], ["dusk-taper-ash", 1]], { shipped: 1, delivered: 5 }],
-  [4, 18.3, [["amber-candle-classic", 1], ["tidepool-bowl-large", 1]], { shipped: 2, delivered: 6 }],
-  [5, 21.9, [["market-tote-indigo", 1], ["fieldnotes-book-sand", 1]], { shipped: 1, delivered: 4 }],
+  [
+    3,
+    14.7,
+    [
+      ["pebble-pendant-60cm", 1],
+      ["dusk-taper-ash", 1],
+    ],
+    { shipped: 1, delivered: 5 },
+  ],
+  [
+    4,
+    18.3,
+    [
+      ["amber-candle-classic", 1],
+      ["tidepool-bowl-large", 1],
+    ],
+    { shipped: 2, delivered: 6 },
+  ],
+  [
+    5,
+    21.9,
+    [
+      ["market-tote-indigo", 1],
+      ["fieldnotes-book-sand", 1],
+    ],
+    { shipped: 1, delivered: 4 },
+  ],
   [6, 26.5, [["oakstem-lamp-natural", 1]], { shipped: 3, delivered: 7 }],
 ];
 const market = (): SampleOrder[] =>
@@ -123,7 +222,11 @@ const add = (collection: string, data: Record<string, unknown>): Op => ({
   collection,
   data,
 });
-const tagOf = (id: string): string => id.replace(/[^a-z0-9]/gi, "").slice(-6).toUpperCase();
+const tagOf = (id: string): string =>
+  id
+    .replace(/[^a-z0-9]/gi, "")
+    .slice(-6)
+    .toUpperCase();
 /** Sample buyers belong to one visit; staff and the sample workshop find them by the visit's id. */
 const buyerId = (visit: string, buyer: number | undefined): string =>
   buyer === undefined ? visit : `${visit}.b${buyer}`;
@@ -180,6 +283,119 @@ export async function startDemo(mcp: Mcp, id: string, now = Date.now()): Promise
   await mcp.call("transact", { ops: demoOps(id, now), idempotencyKey: `start-${id}` }, anything);
 }
 
+interface SampleDispute {
+  /** Its place in the market's list of orders, from 1, or the visitor's own first order. */
+  order: number | "own";
+  vendor: string;
+  problem: Problem;
+  status: DisputeStatus;
+  owned?: boolean;
+  /** Days from now; below zero it is overdue. */
+  due: number;
+  talk: [side: Side, age: number, text: string][];
+  outcome?: Outcome;
+  refund?: string;
+  closed?: number;
+}
+const SAMPLE_DISPUTES: readonly SampleDispute[] = [
+  {
+    order: "own",
+    vendor: "kiln-and-kin",
+    problem: "damaged",
+    status: "waiting_maker",
+    due: 0.9,
+    talk: [
+      ["buyer", 0.4, "One of the mugs has a crack along the handle."],
+      [
+        "staff",
+        0.3,
+        "Sorry to hear it. Kiln & Kin, can you send a new one, or shall we refund it?",
+      ],
+    ],
+  },
+  {
+    order: 14,
+    vendor: "saltmarsh-silver",
+    problem: "missing",
+    status: "open",
+    due: -0.2,
+    talk: [["buyer", 1.2, "Tracking has not moved for three days. Is my parcel lost?"]],
+  },
+  {
+    order: 13,
+    vendor: "kiln-and-kin",
+    problem: "damaged",
+    status: "waiting_maker",
+    owned: true,
+    due: 0.6,
+    talk: [
+      ["buyer", 1.1, "The vase arrived with a chip in the rim, about the size of a fingernail."],
+      [
+        "staff",
+        0.9,
+        "Sorry about that. Kiln & Kin, did this one leave the workshop without a chip?",
+      ],
+    ],
+  },
+  {
+    order: 11,
+    vendor: "ember-lane",
+    problem: "late",
+    status: "open",
+    owned: true,
+    due: 0.25,
+    talk: [
+      ["buyer", 0.8, "I ordered this lamp for Saturday. Has it left yet?"],
+      ["staff", 0.7, "It has not. Ember Lane, when can you send it?"],
+      ["maker", 0.5, "The oak is still drying. Tuesday at the earliest, I am sorry."],
+    ],
+  },
+  {
+    order: 15,
+    vendor: "threadwell",
+    problem: "different",
+    status: "waiting_buyer",
+    owned: true,
+    due: 1.4,
+    talk: [
+      ["buyer", 0.7, "The towels are much thinner than in the picture."],
+      [
+        "staff",
+        0.6,
+        "Thank you for telling us. Would you like to return them or keep them for less?",
+      ],
+    ],
+  },
+  {
+    order: 16,
+    vendor: "kiln-and-kin",
+    problem: "different",
+    status: "closed",
+    owned: true,
+    due: -1,
+    outcome: "none",
+    closed: 1.5,
+    talk: [
+      ["buyer", 2.6, "The four mugs do not have exactly the same green."],
+      ["maker", 2.1, "Every glaze comes out a little different; the page says so."],
+      ["staff", 1.5, "The page describes this, so there is no refund. Thank you both."],
+    ],
+  },
+];
+const LAMP: SampleDispute = {
+  order: 22,
+  vendor: "ember-lane",
+  problem: "damaged",
+  status: "open",
+  owned: true,
+  due: 0.7,
+  outcome: "return",
+  talk: [
+    ["buyer", 0.6, "The base of the lamp is cracked right through. It does not stand safely."],
+    ["maker", 0.4, "That must have happened on the way. Please send it back, I can repair it."],
+  ],
+};
+
 /** What the staff area adds to a visit: a marketplace's worth of orders and work already under way. */
 export function staffOps(id: string, now: number): Op[] {
   const tag = tagOf(id);
@@ -196,12 +412,61 @@ export function staffOps(id: string, now: number): Op[] {
     });
   const lamp = placed[21];
   if (!lamp) throw new Error("the sample refund has no order");
+  const refundKey = `sample-${number(22)}`;
+  const at = (age: number): number => Math.round(now - age * DAY);
+  const dispute = (d: SampleDispute): Op[] => {
+    const own = d.order === "own";
+    const order = own ? orders()[0] : placed[Number(d.order) - 1];
+    const about = own ? `LH-${tag}S1` : number(Number(d.order));
+    const vendors = [...splitByMaker(order?.lines ?? []).keys()];
+    if (!order || !vendors.includes(d.vendor)) throw new Error(`no parcel for dispute ${d.order}`);
+    const ref = `D${about.slice(2)}-${vendors.indexOf(d.vendor) + 1}`;
+    const customer = buyerId(id, order.buyer);
+    const names: Record<Side, string> = {
+      buyer: (own ? DEMO_ADDRESS : BUYERS[(order.buyer ?? 1) - 1])?.name ?? "",
+      maker: VENDORS.find((v) => v.slug === d.vendor)?.name ?? "",
+      staff: "Sample support agent",
+    };
+    const [first] = d.talk;
+    if (!first) throw new Error("a dispute starts with a message");
+    return [
+      add("disputes", {
+        ref,
+        number: about,
+        customer,
+        vendor: d.vendor,
+        parcel: d.vendor,
+        problem: d.problem,
+        status: d.status,
+        owner: d.owned ? names.staff : "",
+        due_at: at(-d.due),
+        opened_by: names[first[0]],
+        opened_at: at(first[1]),
+        outcome: d.outcome ?? "",
+        refund: d.refund ?? "",
+        ...(d.closed === undefined ? {} : { closed_at: at(d.closed) }),
+      }),
+      ...d.talk.map(([side, age, text]) =>
+        add("dispute_messages", { ref, customer, side, name: names[side], text, at: at(age) }),
+      ),
+    ];
+  };
   return [
     ...placed.flatMap((o, i) => orderOps(id, number(i + 1), o, now)),
-    note(10, "Buyer asked where the throw is. Wrote to Threadwell; they are waiting for wool.", 0.4),
-    note(11, "Over the three-day promise. Ask Ember Lane for a date before offering a refund.", 0.6),
+    note(
+      10,
+      "Buyer asked where the throw is. Wrote to Threadwell; they are waiting for wool.",
+      0.4,
+    ),
+    note(
+      11,
+      "Over the three-day promise. Ask Ember Lane for a date before offering a refund.",
+      0.6,
+    ),
+    ...SAMPLE_DISPUTES.flatMap(dispute),
+    ...dispute({ ...LAMP, refund: refundKey }),
     add("refunds", {
-      key: `sample-${number(22)}`,
+      key: refundKey,
       number: number(22),
       customer: buyerId(id, lamp.buyer),
       amount: 11_800,
@@ -209,8 +474,8 @@ export function staffOps(id: string, now: number): Op[] {
       reason: "Lamp arrived with a cracked base; the photo shows it",
       status: "waiting",
       cancels: false,
-      returns: false,
-      dispute: "",
+      returns: true,
+      dispute: `D${number(22).slice(2)}-1`,
       asked_by: "Sample support agent",
       asked_at: Math.round(now - 0.3 * DAY),
     }),
@@ -230,9 +495,5 @@ export async function startStaffDemo(mcp: Mcp, id: string): Promise<void> {
   );
   // The first batch holds the order looked for above, so it goes last: a cut-off start begins again.
   for (const [i, batch] of [...batches.entries()].reverse())
-    await mcp.call(
-      "transact",
-      { ops: batch, idempotencyKey: `staff-${id}-${i}` },
-      anything,
-    );
+    await mcp.call("transact", { ops: batch, idempotencyKey: `staff-${id}-${i}` }, anything);
 }

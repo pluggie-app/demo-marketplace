@@ -1,5 +1,6 @@
 import { isPart, PARTS, type Part } from "../../src/parts.ts";
 import { DEMO_SHOP, formatMoney } from "../../src/model.ts";
+import type { Dispute } from "../../src/disputes.ts";
 import type { Order, Parcel } from "../../src/orders.ts";
 import type { Address } from "../../src/shopper.ts";
 import type { InboxItem } from "../src/pluggie/inbox.ts";
@@ -7,6 +8,7 @@ import { addressFields, readAddress } from "./checkout.ts";
 import { html, must, type Html } from "./html.ts";
 import { need, type Screen, type View, type Visit } from "./screens.ts";
 import { ApiError, get, send, shared, type Me } from "./state.ts";
+import { disputeBox, mountTalk, reportBox } from "./talk.ts";
 import {
   confirmed,
   day,
@@ -122,7 +124,9 @@ export const demo: View = async (visit) => {
             <li>Follow an order made of several parcels</li>
             <li>Review a piece that arrived</li>
           </ul>
-          <button class="button" data-as="shopper" ${signedIn ? "disabled" : ""}>Enter as a shopper</button>
+          <button class="button" data-as="shopper" ${signedIn ? "disabled" : ""}>
+            Enter as a shopper
+          </button>
         </section>
         <section>
           <h2>As a maker</h2>
@@ -131,22 +135,33 @@ export const demo: View = async (visit) => {
             <li>Change prices and count stock</li>
             <li>See sales, the fee and what you earned</li>
           </ul>
-          <button class="button" data-as="maker" ${signedIn ? "disabled" : ""}>Enter as a maker</button>
+          <button class="button" data-as="maker" ${signedIn ? "disabled" : ""}>
+            Enter as a maker
+          </button>
         </section>
         <section class="staff-door">
           <div>
             <h2>As Loomhaven staff</h2>
-            <p>The back office behind every shop. Each role sees and does only what its job needs.</p>
+            <p>
+              The back office behind every shop. Each role sees and does only what its job needs.
+            </p>
           </div>
           <ul class="roles">
             ${STAFF_DOORS.map(
               ([part, job]) =>
-                html`<li><button class="button" data-as="${part}" ${signedIn ? "disabled" : ""}>${PARTS[part].name}</button><span>${job}</span></li>`,
+                html`<li>
+                  <button class="button" data-as="${part}" ${signedIn ? "disabled" : ""}>
+                    ${PARTS[part].name}</button
+                  ><span>${job}</span>
+                </li>`,
             )}
           </ul>
         </section>
       </div>
-      <p class="hint">It is one visit: order as a shopper, refund it as staff, then look at the order as the shopper and as the maker. The yellow bar switches between them.</p>`,
+      <p class="hint">
+        It is one visit: order as a shopper, refund it as staff, then look at the order as the
+        shopper and as the maker. The yellow bar switches between them.
+      </p>`,
     mount(main) {
       for (const b of main.querySelectorAll<HTMLButtonElement>("[data-as]"))
         b.addEventListener("click", () => {
@@ -210,7 +225,9 @@ const STATUS: Record<Order["status"], string> = {
   cancelled: "Cancelled",
 };
 export const badge = (status: Order["status"] | Parcel["status"]): Html =>
-  html`<span class="badge" data-status="${status}">${status === "packing" ? "Being packed" : STATUS[status]}</span>`;
+  html`<span class="badge" data-status="${status}"
+    >${status === "packing" ? "Being packed" : STATUS[status]}</span
+  >`;
 
 export const orders: View = async (visit) => {
   if (!(await shared.loadMe()).visitor) return askToSignIn(visit, "Your orders");
@@ -226,7 +243,9 @@ export const orders: View = async (visit) => {
               (o) =>
                 html`<li>
                   <a href="/account/orders/${o.number}">
-                    <div class="thumbs">${o.lines.slice(0, 3).map((l) => html`<span class="frame tiny">${picture(l.image, "")}</span>`)}</div>
+                    <div class="thumbs">
+                      ${o.lines.slice(0, 3).map((l) => html`<span class="frame tiny">${picture(l.image, "")}</span>`)}
+                    </div>
                     <div>
                       <h2>${o.lines.map((l) => l.title).join(", ")}</h2>
                       <p class="by">${o.number} · ${day(o.placedAt)}</p>
@@ -250,7 +269,13 @@ const step = (done: boolean, label: string, when: number | null): Html =>
     <b>${label}</b> <span>${when ? day(when) : done ? "" : "Not yet"}</span>
   </li>`;
 
-function parcelView(p: Parcel, number: string, reviewed: readonly string[]): Html {
+function parcelView(
+  p: Parcel,
+  number: string,
+  reviewed: readonly string[],
+  disputes: readonly Dispute[],
+): Html {
+  const mine = disputes.filter((d) => d.vendor === p.vendor);
   const name = p.lines[0]?.vendorName ?? p.vendor;
   return html`<section class="parcel">
     <header>
@@ -268,10 +293,14 @@ function parcelView(p: Parcel, number: string, reviewed: readonly string[]): Htm
       ${p.lines.map(
         (l) =>
           html`<li class="line">
-            <a class="frame tiny" href="/products/${l.handle}" tabindex="-1" aria-hidden="true">${picture(l.image, "")}</a>
+            <a class="frame tiny" href="/products/${l.handle}" tabindex="-1" aria-hidden="true"
+              >${picture(l.image, "")}</a
+            >
             <div>
               <h3><a href="/products/${l.handle}">${l.title}</a></h3>
-              <p class="by">${[optionText(l.options), `${l.qty} × ${formatMoney(l.unit)}`].filter(Boolean).join(" · ")}</p>
+              <p class="by">
+                ${[optionText(l.options), `${l.qty} × ${formatMoney(l.unit)}`].filter(Boolean).join(" · ")}
+              </p>
               ${
                 p.status === "delivered" &&
                 !reviewed.includes(l.handle) &&
@@ -280,7 +309,17 @@ function parcelView(p: Parcel, number: string, reviewed: readonly string[]): Htm
                   <form class="stack" data-review="${l.handle}">
                     <fieldset class="rate">
                       <legend>Your rating</legend>
-                      ${[1, 2, 3, 4, 5].map((n) => html`<label><input type="radio" name="rating" value="${n}" ${n === 5 ? "checked" : ""} /><span>${n}<span class="sr"> out of 5</span></span></label>`)}
+                      ${[1, 2, 3, 4, 5].map(
+                        (n) =>
+                          html`<label
+                            ><input
+                              type="radio"
+                              name="rating"
+                              value="${n}"
+                              ${n === 5 ? "checked" : ""}
+                            /><span>${n}<span class="sr"> out of 5</span></span></label
+                          >`,
+                      )}
                     </fieldset>
                     ${reviewFields(l.sku)}
                     <div><button class="button" type="submit">Post review</button></div>
@@ -293,13 +332,22 @@ function parcelView(p: Parcel, number: string, reviewed: readonly string[]): Htm
       )}
     </ul>
     ${p.status === "shipped" && html`<button class="button plain" data-arrived="${p.id}" data-number="${number}">It arrived</button>`}
+    ${mine.map((d) => disputeBox(d, "buyer", `/disputes/${d.ref}/messages`))}
+    ${p.refunded < p.subtotal && mine.every((d) => d.status === "closed") && reportBox(number, p.id)}
   </section>`;
 }
 
 const reviewFields = (sku: string): Html =>
   html`<div class="field">
       <label for="t-${sku}">In a few words</label>
-      <input id="t-${sku}" name="title" required maxlength="100" aria-invalid="false" data-error="te-${sku}" />
+      <input
+        id="t-${sku}"
+        name="title"
+        required
+        maxlength="100"
+        aria-invalid="false"
+        data-error="te-${sku}"
+      />
       <p class="problem" id="te-${sku}" data-say="Give your review a title." hidden></p>
     </div>
     <div class="field">
@@ -311,9 +359,11 @@ export const order: View = async (visit) => {
   const me = await shared.loadMe();
   if (!me.visitor) return askToSignIn(visit, "Your order");
   const number = need(visit, "number");
-  let o: Order & { reviewed: string[] };
+  let o: Order & { reviewed: string[]; disputes: Dispute[] };
   try {
-    o = await get<Order & { reviewed: string[] }>(`/orders/${encodeURIComponent(number)}`);
+    o = await get<Order & { reviewed: string[]; disputes: Dispute[] }>(
+      `/orders/${encodeURIComponent(number)}`,
+    );
   } catch (err) {
     if (!(err instanceof ApiError) || err.code !== "not_found") throw err;
     return {
@@ -323,11 +373,14 @@ export const order: View = async (visit) => {
     };
   }
   const thanks = visit.query.has("thanks");
-  const demoLink = me.visitor.kind === "demo-shopper" && o.parcels.some((p) => p.vendor === DEMO_SHOP);
+  const demoLink =
+    me.visitor.kind === "demo-shopper" && o.parcels.some((p) => p.vendor === DEMO_SHOP);
   return {
     title: thanks ? "Thank you" : `Order ${o.number}`,
     body: html`<header class="page-head ${thanks ? "tall thanks" : ""}">
-        <h1>${thanks ? "Thank you. The makers have your order." : html`Order <span class="whole">${o.number}</span>`}</h1>
+        <h1>
+          ${thanks ? "Thank you. The makers have your order." : html`Order <span class="whole">${o.number}</span>`}
+        </h1>
         <p>
           ${thanks ? `Order ${o.number}. ` : `Placed ${day(o.placedAt)}. `}
           ${o.status === "cancelled" && o.refunded > 0 && `Loomhaven cancelled it and sent ${formatMoney(o.refunded)} back to your card. `}
@@ -337,21 +390,43 @@ export const order: View = async (visit) => {
       </header>
       <div class="split">
         <div class="stack">
-          ${o.parcels.map((p) => parcelView(p, o.number, o.reviewed))}
-          ${o.parcels.length === 0 && html`<p class="note">${o.status === "cancelled" ? o.refunded > 0 ? "This order was cancelled and refunded." : "This order was cancelled. Nothing was charged." : "This order has not been paid."}</p>`}
+          ${o.parcels.map((p) => parcelView(p, o.number, o.reviewed, o.disputes))}
+          ${o.parcels.length === 0 && html`<p class="note">${o.status === "cancelled" ? (o.refunded > 0 ? "This order was cancelled and refunded." : "This order was cancelled. Nothing was charged.") : "This order has not been paid."}</p>`}
         </div>
         <aside class="summary">
           <dl class="sums">
-            <div><dt>Pieces</dt><dd>${formatMoney(o.total - o.shipping)}</dd></div>
-            <div><dt>Shipping</dt><dd>${formatMoney(o.shipping)}</dd></div>
-            <div class="total"><dt>Total</dt><dd>${formatMoney(o.total)}</dd></div>
-            ${o.refunded > 0 && html`<div><dt>Refunded to your card</dt><dd>−${formatMoney(o.refunded)}</dd></div>`}
+            <div>
+              <dt>Pieces</dt>
+              <dd>${formatMoney(o.total - o.shipping)}</dd>
+            </div>
+            <div>
+              <dt>Shipping</dt>
+              <dd>${formatMoney(o.shipping)}</dd>
+            </div>
+            <div class="total">
+              <dt>Total</dt>
+              <dd>${formatMoney(o.total)}</dd>
+            </div>
+            ${
+              o.refunded > 0 &&
+              html`<div>
+                <dt>Refunded to your card</dt>
+                <dd>−${formatMoney(o.refunded)}</dd>
+              </div>`
+            }
           </dl>
-          ${o.shipTo && html`<h2>Going to</h2><p>${o.shipTo.name}<br />${o.shipTo.address}<br />${o.shipTo.city} ${o.shipTo.postcode}</p>`}
+          ${
+            o.shipTo &&
+            html`<h2>Going to</h2>
+              <p>
+                ${o.shipTo.name}<br />${o.shipTo.address}<br />${o.shipTo.city} ${o.shipTo.postcode}
+              </p>`
+          }
           <p class="hint">Paid with a test card. <a href="/help">Get help</a></p>
         </aside>
       </div>`,
     mount(main) {
+      mountTalk(main, visit.again);
       main.querySelector("#as-maker")?.addEventListener("click", () => {
         enterDemo("maker")
           .then(() => visit.go("/workspace/orders"))
@@ -377,7 +452,10 @@ export const order: View = async (visit) => {
           });
           shared.forgetCatalogue();
           f.closest("details")?.remove();
-          toast("Your review is posted.", { href: `/products/${f.dataset.review}#reviews`, label: "Read it" });
+          toast("Your review is posted.", {
+            href: `/products/${f.dataset.review}#reviews`,
+            label: "Read it",
+          });
         });
     },
   };
@@ -508,7 +586,10 @@ export const settings: View = async (visit) => {
             </section>
             <section>
               <h2>Delete your account</h2>
-              <p>Removes your sign-in, addresses, cart and wishlist. Makers keep the orders they packed.</p>
+              <p>
+                Removes your sign-in, addresses, cart and wishlist. Makers keep the orders they
+                packed.
+              </p>
               <button class="button danger" id="delete">Delete account</button>
             </section>`
         }

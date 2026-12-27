@@ -15,7 +15,7 @@ import {
   type Order,
   type OrderRow,
 } from "./orders.ts";
-import { allow, can, inScope, scopeFilter, SUPPORT_REFUND_LIMIT, type Staff } from "./staff.ts";
+import { allow, inScope, scopeFilter, SUPPORT_REFUND_LIMIT, type Staff } from "./staff.ts";
 import { anything, find, findOne, update, type Row } from "./store.ts";
 import { isDemo } from "./visitor.ts";
 
@@ -57,6 +57,7 @@ export interface Refund {
   reason: string;
   status: (typeof REFUND_STATUSES)[number];
   cancels: boolean;
+  returns: boolean;
   dispute: string;
   askedBy: string;
   askedAt: number;
@@ -72,6 +73,7 @@ export const toRefund = (r: RefundRow): Refund => ({
   reason: r.reason,
   status: r.status,
   cancels: r.cancels ?? false,
+  returns: r.returns ?? false,
   dispute: r.dispute ?? "",
   askedBy: r.asked_by,
   askedAt: r.asked_at ?? 0,
@@ -84,6 +86,13 @@ export async function refundsOf(mcp: Mcp, number: string): Promise<Refund[]> {
     { field: "number", op: "eq", value: number },
   ]);
   return rows.map(toRefund).sort((a, b) => a.askedAt - b.askedAt);
+}
+
+export async function visitRefunds(mcp: Mcp, visit: string): Promise<Refund[]> {
+  const rows = await find(mcp, "refunds", refundSchema, [
+    { field: "customer", op: "startsWith", value: visit },
+  ]);
+  return rows.map(toRefund);
 }
 
 /** Every refund in this member of staff's scope that waits for a manager. */
@@ -129,7 +138,10 @@ export function refundable(order: Order): Record<string, number> {
 const sum = (split: Record<string, number>): number =>
   Object.values(split).reduce((total, cents) => total + cents, 0);
 
-function splitFor(order: Order, input: Pick<RefundInput, "part" | "amount">) {
+export function splitFor(
+  order: Order,
+  input: { part: string; amount?: number | undefined },
+): Record<string, number> {
   const left = refundable(order);
   const all = sum(left);
   if (all === 0) throw new ShopError("conflict", "This order is already refunded in full.");
@@ -162,10 +174,12 @@ export async function loadOrder(mcp: Mcp, staff: Staff, number: string): Promise
 const CHANGED = "Somebody else just changed this order. Look again before you go on.";
 
 /** Support's limit counts everything given back on the order, so small refunds cannot add up past it. */
-export const needsManager = (staff: Staff, order: Order, amount: number): boolean =>
-  !can(staff.role, "refunds.decide") &&
-  staff.role === "support" &&
-  order.refunded + amount > SUPPORT_REFUND_LIMIT;
+export const freeUpTo = (staff: Staff, order: Order): number | null =>
+  staff.role === "support" ? Math.max(0, SUPPORT_REFUND_LIMIT - order.refunded) : null;
+export function needsManager(staff: Staff, order: Order, amount: number): boolean {
+  const free = freeUpTo(staff, order);
+  return free !== null && amount > free;
+}
 
 export interface RefundPlan {
   split: Record<string, number>;
@@ -175,6 +189,8 @@ export interface RefundPlan {
   /** The pieces go back on sale. */
   returns?: boolean;
   dispute?: string;
+  /** Marks the dispute with this refund's key, in the same transaction. */
+  claim?: (key: string) => Record<string, unknown>;
 }
 
 /** Refunds part or all of an order, or asks a manager when it is above support's limit. */
@@ -273,7 +289,11 @@ export async function giveBack(
     },
     now,
   );
-  await write(mcp, waits ? [create, asked] : [create, ...claimOps(row, order, data, now)]);
+  const claimed = plan.claim ? [plan.claim(data.key)] : [];
+  await write(
+    mcp,
+    waits ? [create, ...claimed, asked] : [create, ...claimed, ...claimOps(row, order, data, now)],
+  );
   const made = await findOne(mcp, "refunds", refundSchema, "key", data.key);
   if (!made) throw new Error(`refund for ${order.number} was not saved`);
   return waits ? toRefund(made) : settle(mcp, staff, made, now);
@@ -325,6 +345,12 @@ async function write(mcp: Mcp, ops: readonly Record<string, unknown>[]): Promise
   }
 }
 
+async function disputeOp(mcp: Mcp, ref: string, data: Record<string, unknown>) {
+  const dispute = await findOne(mcp, "disputes", z.object({}).loose(), "ref", ref);
+  if (!dispute) throw new Error(`refund without its dispute ${ref}`);
+  return { op: "update", collection: "disputes", id: dispute.id, data };
+}
+
 /** Pays a claimed refund and closes it. Every step may run twice without doing anything twice. */
 async function settle(mcp: Mcp, staff: Staff, r: RefundRow, now: number): Promise<Refund> {
   const { row, order } = await loadOrder(mcp, staff, r.number);
@@ -342,17 +368,34 @@ async function settle(mcp: Mcp, staff: Staff, r: RefundRow, now: number): Promis
       order.parcels.filter((p) => r.cancels || r.split[p.id]).flatMap((p) => p.lines),
     );
   const deed = {
-    action: r.cancels
-      ? "order.cancel"
-      : r.decided_by
-        ? "refund.approve"
-        : ("refund.make" as const),
+    action: r.cancels ? "order.cancel" : r.decided_by ? "refund.approve" : ("refund.make" as const),
     subject: r.number,
     customer: r.customer,
     before: { refunded: order.refunded - r.amount },
-    after: { refunded: order.refunded, ...(r.cancels ? { status: "cancelled" } : {}) },
+    after: {
+      refunded: order.refunded,
+      ...(r.cancels ? { status: "cancelled" } : {}),
+      ...(r.dispute ? { dispute: r.dispute } : {}),
+    },
     reason: r.reason,
   } as const;
+  const closing = r.dispute
+    ? [
+        await disputeOp(mcp, r.dispute, { status: "closed", closed_at: now }),
+        {
+          op: "create",
+          collection: "dispute_messages",
+          data: {
+            ref: r.dispute,
+            customer: r.customer,
+            side: "staff",
+            name: r.asked_by,
+            text: r.reason,
+            at: now,
+          },
+        },
+      ]
+    : [];
   try {
     await mcp.call(
       "transact",
@@ -365,6 +408,7 @@ async function settle(mcp: Mcp, staff: Staff, r: RefundRow, now: number): Promis
             if: [{ field: "status", op: "eq", value: "pending" }],
             data: { status: "done", done_at: now },
           },
+          ...closing,
           logOp(staff, deed, now),
         ],
       },
@@ -443,7 +487,15 @@ export async function decideRefund(
       after: { status: "declined" },
       reason: input.reason,
     } as const;
-    await write(mcp, [decide({ status: "declined", done_at: now }), logOp(staff, deed, now)]);
+    // The dispute is free again, for another outcome.
+    const freed = waiting.dispute
+      ? [await disputeOp(mcp, waiting.dispute, { refund: "", outcome: "" })]
+      : [];
+    await write(mcp, [
+      decide({ status: "declined", done_at: now }),
+      ...freed,
+      logOp(staff, deed, now),
+    ]);
     return { ...toRefund(waiting), status: "declined", decidedBy: staff.name, doneAt: now };
   }
   const { row, order } = await loadOrder(mcp, staff, waiting.number);

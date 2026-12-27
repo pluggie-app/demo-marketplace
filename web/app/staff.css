@@ -195,9 +195,11 @@ body[data-area="staff"] main {
   text-align: left;
   font-weight: 700;
 }
+.rows-open tbody tr,
 .orders-grid tbody tr {
   cursor: pointer;
 }
+.rows-open tbody tr:hover,
 .orders-grid tbody tr:hover {
   background: var(--surface);
 }
@@ -220,6 +222,7 @@ body[data-area="staff"] main {
   color: #fff;
 }
 .flag.quiet {
+  padding-inline: 0;
   background: none;
   color: var(--muted);
 }
@@ -355,6 +358,27 @@ body[data-area="staff"] main {
 .thread .bad::before {
   background: var(--madder);
 }
+.facts {
+  margin: 0;
+}
+.facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.facts dt {
+  color: var(--muted);
+}
+.facts dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+.wait-for {
+  align-items: end;
+}
 .wide-ask {
   width: min(34rem, calc(100vw - 2rem));
 }
@@ -410,7 +434,8 @@ body[data-area="staff"] main {
     min-width: 0;
   }
   .orders-grid thead,
-  .refunds-grid thead {
+  .refunds-grid thead,
+  .phone-list thead {
     display: none;
   }
   .orders-grid tr {
@@ -451,6 +476,27 @@ body[data-area="staff"] main {
     order: 6;
     grid-column: 1 / -1;
     padding-top: 0.3rem;
+  }
+  .phone-list tr {
+    display: grid;
+    padding: 0.8rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .phone-list.grid :is(th, td):is(th, td) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 1rem;
+    padding: 0.1rem 0;
+    border: 0;
+    text-align: left;
+  }
+  .phone-list :is(th, td):not(:first-child)::before {
+    content: attr(data-label);
+    color: var(--muted);
+  }
+  .phone-list :is(th, td):empty {
+    display: none;
   }
   .refunds-grid tr {
     display: grid;
