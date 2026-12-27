@@ -1,48 +1,47 @@
-# Marketplace: 5-minute quickstart
+# Run your own Loomhaven
 
-You need Node 22+, a Pluggie project with an environment (the free sandbox works) and a personal management token with `tokens.manage`, `services.manage` and `config.apply`.
+You need Node 22 or newer, a Pluggie project with an environment, a personal management token with `tokens.manage`, `services.manage` and `config.apply`, and a Cloudflare account.
 
-## 1. Backend
+## 1. Prepare the project
 
 ```bash
-cd demos/marketplace
-cp .env.example .env
-# edit .env: PLUGGIE_TOKEN, PLUGGIE_APP_ID
+git clone https://github.com/pluggie-app/demo-marketplace && cd demo-marketplace
+cp .env.example .env     # fill in PLUGGIE_TOKEN and PLUGGIE_APP_ID
 npm ci
 npm run up
-npm run seed
-npm run proof
 ```
 
-`npm run up` also creates the Makers' Circle plans and needs a backend with Subscriptions (Pluggie PR #515). After the Worker's `PLUGGIE_PROJECT` is set in `.env` as `PLUGGIE_ENV_ID`, `npm run proof:membership` walks a trial, an upgrade preview, cancel and resume, a 3-D Secure card and a decline.
+`npm run up` switches the services on, applies `pluggie.yaml` and creates the shop's data. It is safe to repeat. Each run creates at most two new products, because photos and prices take many calls, so repeat it until the `products` line ends with `0 of them new`.
 
-`proof` ends with the order number, the amount paid, the stock change, the shipped and delivered steps, a verified review and the shopper's inbox.
+Pluggie Auth must allow sign-up with a password and must not require a confirmed e-mail address.
 
-## 2. Shop (Cloudflare Worker)
+## 2. Deploy the shop
 
-Sign in to Cloudflare with `cf login`. Create an environment token with scope `mcp` in the admin, and put three values in a JSON file kept outside the repo:
+Create an environment token with scope `mcp`, and keep four secrets in a JSON file outside the repository:
 
 ```json
 {
   "PLUGGIE_TOKEN": "<environment token>",
-  "SESSION_SECRET": "<random 64 hex>",
-  "JOB_SECRET": "<random 48 hex>"
+  "SESSION_SECRET": "<64 random hex characters>",
+  "JOB_SECRET": "<48 random hex characters>",
+  "OPS_SECRET": "<48 random hex characters>"
 }
 ```
 
-Set `PLUGGIE_API_URL` and `PLUGGIE_PROJECT` (the environment id) in `web/cloudflare.config.ts`, then:
+Set `PLUGGIE_PROJECT` in `web/cloudflare.config.ts` to your environment's id, then:
 
 ```bash
 cd web
 npm ci
-npx cf deploy --secrets-file /path/outside/the/repo/secrets.json
+npm run build
+npx cf deploy --secrets-file /path/outside/the/repository/secrets.json
 ```
 
-The billing portal needs the platform to set `SUBSCRIPTIONS_PORTAL_SECRET`; until then the Manage membership button says the portal is not switched on.
+`OPS_SECRET` is optional. With it, `POST /ops/<step>` with the header `x-ops-key` runs one setup step from the Worker, which helps when you hold only an environment token.
 
-## 3. Abandoned-cart job
+## 3. Start the hourly jobs
 
-The job calls the Worker, so run setup again with its address and the same `JOB_SECRET`:
+The jobs call the Worker, so run the setup once more with its address and the same `JOB_SECRET`:
 
 ```bash
 WORKER_URL=https://<your-worker>.workers.dev JOB_SECRET=<same value> npm run up

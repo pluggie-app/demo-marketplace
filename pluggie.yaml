@@ -2,12 +2,40 @@ version: 1
 content:
   version: 1
   collections:
+    addresses:
+      displayName: Addresses
+      fields:
+        - name: customer
+          type: text
+          label: Shopper id
+          indexed: true
+          required: true
+        - name: name
+          type: text
+          label: Name
+          required: true
+        - name: address
+          type: text
+          label: Street address
+          required: true
+        - name: city
+          type: text
+          label: Town or city
+          required: true
+        - name: postcode
+          type: text
+          label: Postcode
+          required: true
+        - name: is_default
+          type: boolean
+          label: Default
+      publicWrite: false
     carts:
       displayName: Carts
       fields:
         - name: customer
           type: text
-          label: Shopper email
+          label: Shopper id
           unique: true
           required: true
         - name: lines
@@ -35,6 +63,20 @@ content:
           label: Name
           required: true
       publicWrite: false
+    makers:
+      displayName: Maker accounts
+      fields:
+        - name: user
+          type: text
+          label: User id
+          unique: true
+          required: true
+        - name: vendor
+          type: text
+          label: Shop
+          unique: true
+          required: true
+      publicWrite: false
     orders:
       displayName: Orders
       fields:
@@ -45,7 +87,7 @@ content:
           required: true
         - name: customer
           type: text
-          label: Shopper email
+          label: Shopper id
           required: true
         - name: status
           type: enum
@@ -81,6 +123,9 @@ content:
         - name: payment_id
           type: text
           label: Payment
+        - name: placed_at
+          type: number
+          label: Placed at (ms)
       publicWrite: false
     pages:
       displayName: Pages
@@ -201,6 +246,61 @@ content:
             actors:
               - mcp
               - admin
+    parcels:
+      displayName: Parcels
+      fields:
+        - name: number
+          type: text
+          label: Order number
+          indexed: true
+          required: true
+        - name: vendor
+          type: text
+          label: Maker
+          indexed: true
+          required: true
+        - name: customer
+          type: text
+          label: Shopper id
+          indexed: true
+          required: true
+        - name: status
+          type: enum
+          label: Status
+          options:
+            - packing
+            - shipped
+            - delivered
+          required: true
+        - name: lines
+          type: json
+          label: Lines
+          required: true
+        - name: subtotal
+          type: number
+          label: Subtotal in cents
+          required: true
+        - name: ship_to
+          type: json
+          label: Ship to
+          required: true
+        - name: carrier
+          type: text
+          label: Carrier
+        - name: tracking
+          type: text
+          label: Tracking code
+        - name: placed_at
+          type: number
+          label: Placed at (ms)
+          required: true
+        - name: shipped_at
+          type: number
+          label: Shipped at (ms)
+        - name: delivered_at
+          type: number
+          label: Delivered at (ms)
+      publicWrite: false
     reviews:
       displayName: Reviews
       fields:
@@ -210,7 +310,7 @@ content:
           required: true
         - name: customer
           type: text
-          label: Shopper email
+          label: Shopper id
           required: true
         - name: name
           type: text
@@ -253,13 +353,23 @@ content:
         - name: city
           type: text
           label: City
+        - name: craft
+          type: text
+          label: Craft
+        - name: status
+          type: enum
+          label: Status
+          options:
+            - sample
+            - review
+            - open
       publicWrite: false
     wishlists:
       displayName: Wishlists
       fields:
         - name: customer
           type: text
-          label: Shopper email
+          label: Shopper id
           unique: true
           required: true
         - name: handles
