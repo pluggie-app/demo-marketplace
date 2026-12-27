@@ -3,7 +3,7 @@
 Loomhaven is an original marketplace for handmade goods: five makers, fifteen products with variants and photos, search with facets, a cart, a wishlist, checkout in payment test mode, order tracking, verified reviews, CMS pages, a contact form, order notifications and a paid membership, the Makers' Circle. The whole backend is a Pluggie project; the shop front end is a Cloudflare Worker.
 
 - Live shop: <https://loomhaven.partners-0a6.workers.dev>
-- Backend: a Pluggie project on `pluggi.cipherox.com` (environment `dev`, sandbox).
+- Backend: a Pluggie project on `pluggie.app` (environment `dev`, sandbox).
 
 ## Quickstart
 
@@ -45,7 +45,7 @@ The demo uses all four doors, each where it fits.
 ### Setup through the CLI
 
 ```sh
-export PLUGGIE_URL=https://pluggi.cipherox.com PLUGGIE_TOKEN=… PLUGGIE_APP_ID=…
+export PLUGGIE_URL=https://pluggie.app PLUGGIE_TOKEN=… PLUGGIE_APP_ID=…
 npm run up:cli          # uses the `pluggie` on your PATH; set PLUGGIE_CLI to run another command
 npm run up              # the catalog, media, jobs and webhook steps the CLI has no operation for
 ```

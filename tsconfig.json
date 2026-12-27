@@ -11,7 +11,8 @@
     "allowImportingTsExtensions": true,
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "paths": { "zod": ["./node_modules/zod"] }
   },
   "include": ["vitest.config.ts", "src", "test", "web/src/worker.ts"],
   "exclude": ["web/src/pluggie"]

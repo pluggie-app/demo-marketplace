@@ -97,3 +97,29 @@ export function isConflict(err: unknown): boolean {
     err instanceof McpError && /already|exists|conflict|E_CONFLICT|duplicate/i.test(err.detail)
   );
 }
+
+const toolList = z.object({
+  result: z.object({
+    tools: z.array(z.object({ name: z.string() })),
+    nextCursor: z.string().optional(),
+  }),
+});
+
+/** Every tool name this token may call. */
+export async function listTools(baseUrl: string, token: string): Promise<string[]> {
+  const res = await fetch(`${baseUrl}/api/mcp`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${token}`,
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new McpError("tools/list", `${res.status} ${text.slice(0, 300)}`);
+  const line = text.startsWith("{")
+    ? text
+    : (text.split("\n").find((l) => l.startsWith("data:")) ?? "").slice(5).trim();
+  return toolList.parse(JSON.parse(line)).result.tools.map((t) => t.name);
+}

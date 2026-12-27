@@ -2,7 +2,7 @@ import { z } from "zod";
 import { applyQuery, facetCounts, querySchema } from "../../src/browse.ts";
 import { createShopperAuth, type ShopperAuth } from "../../src/auth.ts";
 import { hmac } from "../../src/hmac.ts";
-import { createMcp, McpError, type Mcp } from "../../src/mcp.ts";
+import { createMcp, listTools, McpError, type Mcp } from "../../src/mcp.ts";
 import {
   approveAction,
   changePlan,
@@ -17,6 +17,7 @@ import {
   type Deps,
 } from "../../src/membership.ts";
 import { CHANNEL, CURRENCY, SHIPPING_CENTS } from "../../src/model.ts";
+import { probe, probeRest } from "../../src/ops.ts";
 import { createRest, RestError } from "../../src/rest.ts";
 import { createInbox, createPluggie, PluggieError, unwrap } from "./pluggie/index.ts";
 import {
@@ -55,6 +56,8 @@ export interface Env {
   SESSION_SECRET: string;
   /** Shared with the Pluggie cron job that calls /jobs/abandoned-carts. A Worker secret. */
   JOB_SECRET: string;
+  /** Opens the operator steps under /ops. A Worker secret; without it they answer 404. */
+  OPS_SECRET?: string;
 }
 
 const COOKIE = "lh_session";
@@ -307,6 +310,16 @@ async function handle(req: Request, env: Env, mcp: Mcp): Promise<Response> {
     return json({ reminded: await remindAbandonedCarts(mcp, Date.now()) });
   }
 
+  if (path === "/ops/probe" && method === "POST") {
+    if (!env.OPS_SECRET || req.headers.get("x-ops-key") !== env.OPS_SECRET)
+      return json({ error: "not found" }, 404);
+    return json({
+      probes: await probe(mcp),
+      rest: await probeRest(env.PLUGGIE_API_URL, env.PLUGGIE_TOKEN),
+      tools: await listTools(env.PLUGGIE_API_URL, env.PLUGGIE_TOKEN),
+    });
+  }
+
   return json({ error: "not found" }, 404);
 }
 
@@ -363,7 +376,7 @@ async function membership(req: Request, env: Env, mcp: Mcp, s: Session): Promise
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const path = new URL(req.url).pathname;
-    if (!path.startsWith("/api/") && !path.startsWith("/jobs/")) return env.ASSETS.fetch(req);
+    if (!path.startsWith("/api/") && !path.startsWith("/jobs/") && !path.startsWith("/ops/")) return env.ASSETS.fetch(req);
     const mcp = createMcp(env.PLUGGIE_API_URL, env.PLUGGIE_TOKEN);
     try {
       return await handle(req, env, mcp);
