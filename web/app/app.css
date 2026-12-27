@@ -1453,8 +1453,12 @@ thead th {
   grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
   gap: 1.2rem 2rem;
 }
+.doors .staff-door h2 {
+  margin-bottom: 0.4rem;
+}
 .doors .roles li {
   display: grid;
+  align-content: start;
   gap: 0.5rem;
   padding: 0;
 }
@@ -1768,6 +1772,9 @@ dialog p {
   }
 }
 @media (max-width: 560px) {
+  .demo-bar .you {
+    display: none;
+  }
   .two-doors,
   .doors {
     grid-template-columns: 1fr;

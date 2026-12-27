@@ -40,7 +40,7 @@ const frame = (visit: Visit, staff: Staff, title: string, body: Html, actions?: 
       <nav aria-label="Staff">
         ${LINKS.filter((l) => staff.may.includes(l.needs)).map(
           (l) =>
-            html`<a href="${l.href}" ${visit.path.startsWith(l.href) ? "aria-current=page" : ""}>${l.label}</a>`,
+            html`<a href="${l.href}" ${visit.path.startsWith(l.href) || (visit.path === "/staff" && l === LINKS[0]) ? "aria-current=page" : ""}>${l.label}</a>`,
         )}
       </nav>
       <p class="rail-me"><b>${staff.name}</b>${staff.roleName !== staff.name && html`<span>${staff.roleName}</span>`}<a href="/">Open the shop</a></p>
@@ -101,7 +101,7 @@ export const orders = desk("Orders", async (visit) => {
   let query = readDeskQuery(visit.query);
   return {
     title: "Orders",
-    body: html`<form class="filters" role="search" id="filters">
+    body: html`<form class="desk-filters" role="search" id="filters">
         <label class="sr" for="desk-q">Search orders</label>
         <input id="desk-q" name="q" type="search" value="${query.q}" placeholder="Order, buyer, piece or tracking number" autocomplete="off" />
         <label class="sr" for="desk-maker">Maker</label>

@@ -111,12 +111,12 @@ body[data-area="staff"] main {
 .push {
   margin-left: auto;
 }
-.filters {
+.desk-filters {
   display: flex;
   flex-wrap: wrap;
   gap: 0.6rem;
 }
-.filters input {
+.desk-filters input {
   flex: 1 1 18rem;
   min-width: 0;
 }
@@ -148,7 +148,6 @@ body[data-area="staff"] main {
 .views span {
   color: var(--muted);
   font-weight: 500;
-  font-variant-numeric: tabular-nums;
 }
 .grid {
   width: 100%;
@@ -182,7 +181,6 @@ body[data-area="staff"] main {
 .grid .num {
   text-align: right;
   white-space: nowrap;
-  font-variant-numeric: tabular-nums;
 }
 .grid small {
   display: block;
@@ -276,6 +274,9 @@ body[data-area="staff"] main {
 .slab .grid :is(th, td):first-child {
   padding-left: 0.9rem;
 }
+.lines-grid td {
+  vertical-align: middle;
+}
 .slab .grid tr:last-child td {
   border-bottom: 0;
 }
@@ -315,7 +316,6 @@ body[data-area="staff"] main {
   margin: 0;
   font-size: 1.15rem;
   font-weight: 700;
-  font-variant-numeric: tabular-nums;
 }
 .code {
   overflow-wrap: anywhere;
@@ -402,10 +402,10 @@ body[data-area="staff"] main {
   .views button {
     min-height: 2.75rem;
   }
-  .filters input {
+  .desk-filters input {
     flex-basis: 100%;
   }
-  .filters select {
+  .desk-filters select {
     flex: 1 1 40%;
     min-width: 0;
   }
@@ -420,7 +420,7 @@ body[data-area="staff"] main {
     padding: 0.8rem 0;
     border-bottom: 1px solid var(--line);
   }
-  .orders-grid :is(th, td):is(th, td) {
+  .orders-grid.grid :is(th, td):is(th, td) {
     padding: 0;
     border: 0;
   }
@@ -469,6 +469,9 @@ body[data-area="staff"] main {
   .refunds-grid td::before {
     content: attr(data-label) / "";
     color: var(--muted);
+  }
+  .lines-grid small {
+    display: none;
   }
   .tally {
     grid-template-columns: 1fr 1fr;

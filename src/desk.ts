@@ -189,8 +189,8 @@ function timeline(
   const add = (at: number | null, what: string, detail = "", tone: Moment["tone"] = "plain") => {
     if (at) out.push({ at, what, detail, tone });
   };
-  add(order.placedAt, "Order placed", `${order.lines.reduce((n, l) => n + l.qty, 0)} pieces`);
   if (order.status !== "placed") add(order.placedAt, "Payment received", "Test card", "good");
+  add(order.placedAt, "Order placed", `${order.lines.reduce((n, l) => n + l.qty, 0)} pieces`);
   for (const p of order.parcels) {
     const who = nameOf(p.vendor);
     if (isLate(p, now))

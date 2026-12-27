@@ -114,7 +114,7 @@ function drawChrome(): void {
     demo
       ? html`<div class="demo-bar">
           <span>Sample data, test payments</span>
-          <label>You are the <select id="part">${DEMO_PARTS.map((p) => html`<option value="${p}" ${p === part ? "selected" : ""}>${PARTS[p].name}</option>`)}</select></label>
+          <label><span class="you">You are the</span> <select id="part" aria-label="Your part in the demo">${DEMO_PARTS.map((p) => html`<option value="${p}" ${p === part ? "selected" : ""}>${PARTS[p].name}</option>`)}</select></label>
           <button type="button" id="leave">Leave</button>
         </div>`
       : html``,
