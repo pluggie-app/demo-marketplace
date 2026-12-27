@@ -129,8 +129,11 @@ interface Desk {
 }
 
 /** A demo role works on the sample shops only; an account's shop is never in its list. */
-async function load(mcp: Mcp, staff: Staff): Promise<Desk> {
-  const orders = scopedOrders(mcp, staff);
+async function load(
+  mcp: Mcp,
+  staff: Staff,
+  orders: Promise<Order[]> = scopedOrders(mcp, staff),
+): Promise<Desk> {
   const [all, rulings, disputes, reports] = await Promise.all([
     listVendors(mcp),
     rulingsOf(mcp, rulingScope(staff)),
@@ -181,6 +184,23 @@ export async function makerDesk(mcp: Mcp, staff: Staff, now = Date.now()): Promi
   allow(staff, "makers.read");
   const desk = await load(mcp, staff);
   return desk.vendors.map((v) => toRow(desk, v, now)).sort((a, b) => b.sales - a.sales);
+}
+
+/** What the overview counts, from one load. */
+export async function makersAndReports(
+  mcp: Mcp,
+  staff: Staff,
+  orders: Promise<Order[]>,
+  now: number,
+): Promise<{ makers: MakerRow[]; disputes: DisputeRow[]; openReports: number }> {
+  allow(staff, "makers.read");
+  allow(staff, "disputes.read");
+  const desk = await load(mcp, staff, orders);
+  return {
+    makers: desk.vendors.map((v) => toRow(desk, v, now)),
+    disputes: desk.disputes,
+    openReports: desk.reports.filter((r) => r.state === "open").length,
+  };
 }
 
 export interface MakerFile {

@@ -79,6 +79,7 @@ export const ROUTES: readonly Route[] = [
   own("staff-dispute", "/staff/disputes/:ref", "Dispute"),
   own("staff-makers", "/staff/makers", "Makers"),
   own("staff-maker", "/staff/makers/:slug", "Maker"),
+  own("staff-finance", "/staff/finance", "Finance"),
   own("staff-reports", "/staff/reports", "Reports"),
   own("workspace", "/workspace", "Workspace"),
   own("parcels", "/workspace/orders", "Orders to pack"),

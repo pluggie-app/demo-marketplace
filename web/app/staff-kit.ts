@@ -10,10 +10,12 @@ import { empty, field, onSubmit } from "./ui.ts";
 export type Staff = NonNullable<Me["staff"]>;
 
 const LINKS: readonly { href: string; label: string; needs: Permission }[] = [
+  { href: "/staff", label: "Overview", needs: "orders.read" },
   { href: "/staff/orders", label: "Orders", needs: "orders.read" },
   { href: "/staff/disputes", label: "Disputes", needs: "disputes.read" },
   { href: "/staff/makers", label: "Makers", needs: "makers.read" },
   { href: "/staff/reports", label: "Reports", needs: "reports.decide" },
+  { href: "/staff/finance", label: "Finance", needs: "finance.read" },
 ];
 
 const when = new Intl.DateTimeFormat("en-US", {
@@ -28,7 +30,7 @@ export const moment = (at: number): Html =>
 const frame = (visit: Visit, staff: Staff, title: string, body: Html, actions?: Html): Html =>
   html`<div class="desk">
     <aside class="rail">
-      <a class="rail-brand" href="/staff/orders"
+      <a class="rail-brand" href="/staff"
         ><img src="/favicon.svg" alt="" width="26" height="26" /><span
           >Loomhaven<small>Staff</small></span
         ></a
@@ -38,7 +40,7 @@ const frame = (visit: Visit, staff: Staff, title: string, body: Html, actions?: 
           (l) =>
             html`<a
               href="${l.href}"
-              ${visit.path.startsWith(l.href) || (visit.path === "/staff" && l === LINKS[0]) ? "aria-current=page" : ""}
+              ${visit.path === l.href || visit.path.startsWith(`${l.href}/`) && l.href !== "/staff" ? "aria-current=page" : ""}
               >${l.label}</a
             >`,
         )}
@@ -72,6 +74,21 @@ export function desk(
         title,
         body: html`<h1 class="sr">Staff</h1>
           ${empty("This is the staff area", "Your account does not work at Loomhaven. In the demo you can enter as staff.", { href: "/demo", label: "Try the demo" })}`,
+      };
+    const here = LINKS.find((l) => l.href === visit.path);
+    if (here && !staff.may.includes(here.needs))
+      return {
+        title,
+        body: frame(
+          visit,
+          staff,
+          title,
+          empty(
+            "Your role does not include this",
+            `A ${staff.roleName.toLowerCase()} does not work with ${title.toLowerCase()}.`,
+            { href: "/staff", label: "Go to the overview" },
+          ),
+        ),
       };
     const screen = await draw(visit, staff);
     return {
