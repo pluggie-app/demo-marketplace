@@ -366,7 +366,27 @@ async function tryDemo(mcp: Mcp): Promise<string> {
   return "a demo visit starts";
 }
 
+const signInSettings = z.object({
+  methods: z.object({ password: z.boolean() }),
+  allowSignUp: z.boolean(),
+  requireEmailVerification: z.boolean(),
+  minimumAge: z.number().nullish(),
+});
+
+/** Reads whether a stranger can open an account here without a mail; changes nothing. */
+async function accounts(mcp: Mcp): Promise<string> {
+  const s = await mcp.call("auth_settings_get", {}, signInSettings);
+  const blocked = [
+    !s.methods.password && "passwords are off",
+    !s.allowSignUp && "sign-up is closed",
+    s.requireEmailVerification && "sign-up waits for a mail",
+    s.minimumAge != null && "sign-up asks for a birth date",
+  ].filter((b) => b !== false);
+  return blocked.length > 0 ? `blocked: ${blocked.join(", ")}` : "sign-up works without a mail";
+}
+
 export const STEPS = {
+  accounts,
   collections,
   vendors,
   pages,
