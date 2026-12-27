@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { productOf, productVariants, quote } from "../../src/catalogue.ts";
 import { eraseOwned } from "../../src/data.ts";
-import { DEMO_NAME, startDemo, startStaffDemo } from "../../src/demo.ts";
+import { DEMO_NAME, isKept, startDemo, startStaffDemo } from "../../src/demo.ts";
 import {
   openInput,
   orderDisputes,
@@ -40,6 +40,7 @@ import { MAX_QTY, SHIPPING_CENTS, TEST_CARDS } from "../../src/model.ts";
 import { confirmArrival, getOrder, listOrders, placeOrder } from "../../src/orders.ts";
 import { addReview, ratingSummary, reviewInput, visibleTo } from "../../src/reviews.ts";
 import { EVERYBODY } from "../../src/rulings.ts";
+import { makeRoom, withRoom } from "../../src/room.ts";
 import { report, reportInput, standingOf } from "../../src/moderation.ts";
 import { SESSION_SECONDS, signSession } from "../../src/session.ts";
 import {
@@ -296,15 +297,18 @@ const ROUTES: readonly Endpoint[] = [
       const { as } = await readBody(ask.request, z.object({ as: z.enum(DEMO_PARTS) }));
       if (ask.visitor?.kind === "user")
         throw new ShopError("conflict", "Sign out first, then try the demo.");
-      const again = ask.visitor && isDemo(ask.visitor.id) ? ask.visitor.id : null;
+      const before = ask.visitor && isDemo(ask.visitor.id) ? ask.visitor.id : null;
+      const again = before && (await isKept(ask.mcp, before)) ? before : null;
       const id = again ?? newDemoId();
       if (!again) {
-        await startDemo(ask.mcp, id);
-        if (ask.visitor) await adopt(ask.mcp, ask.visitor.id, id);
+        await withRoom(ask.mcp, () => startDemo(ask.mcp, id));
+        if (ask.visitor && !before) await adopt(ask.mcp, ask.visitor.id, id);
       }
       const kind = `demo-${as}` as const;
       const role = demoRole(kind);
-      if (role && (await startStaffDemo(ask.mcp, id))) publicData.forget();
+      const seeded = role && (await withRoom(ask.mcp, () => startStaffDemo(ask.mcp, id)));
+      if (seeded) publicData.forget();
+      if (seeded || !again) ask.waitUntil(makeRoom(ask.mcp));
       const name = role
         ? `Sample ${ROLE_NAMES[role].toLowerCase()}`
         : as === "maker"

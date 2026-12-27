@@ -7,6 +7,7 @@ import { createInbox } from "./pluggie/inbox.ts";
 import { createPluggie } from "./pluggie/client.ts";
 import { ShopError } from "../../src/errors.ts";
 import { createIdentity } from "../../src/identity.ts";
+import { makeRoom } from "../../src/room.ts";
 import { isStep, jobs, STEPS, tidy } from "../../src/data.ts";
 import { createMcp, listTools, VISITOR } from "../../src/mcp.ts";
 import { readSession, sameText } from "../../src/session.ts";
@@ -75,7 +76,7 @@ async function job(request: Request, env: Env, name: string): Promise<Response> 
   const mcp = createMcp(env.PLUGGIE_API_URL, env.PLUGGIE_TOKEN, (...a) => fetch(...a));
   if (name === "abandoned-carts")
     return json({ reminded: await remindAbandonedCarts(mcp, Date.now()) });
-  if (name === "tidy-demo") return json({ done: await tidy(mcp) });
+  if (name === "tidy-demo") return json({ done: await tidy(mcp), room: await makeRoom(mcp) });
   return denied();
 }
 

@@ -80,6 +80,9 @@ export function createFakePluggie(environment = "env") {
   const people = new Map<string, { id: string; name: string; email: string; password: string }>();
   /** Tools that refuse, to show what the shop does when Pluggie is in trouble. */
   const broken = new Set<string>();
+  /** A free project holds only so many rows. */
+  const room = { rows: Number.POSITIVE_INFINITY };
+  const ran = new Set<string>();
   let serial = 0;
 
   const rows = (collection: unknown): Entry[] => {
@@ -143,6 +146,7 @@ export function createFakePluggie(environment = "env") {
       return {};
     },
     transact(a) {
+      if (typeof a.idempotencyKey === "string" && ran.has(a.idempotencyKey)) return {};
       const ops = z.array(op).max(25).parse(a.ops);
       // Everything is checked before anything is written, so a refused batch changes nothing.
       for (const o of ops) {
@@ -150,11 +154,15 @@ export function createFakePluggie(environment = "env") {
         else if (!matches(entry(o.collection, o.id).data, o.if))
           throw new Refusal(`E_CONFLICT update_if "${o.collection}": condition not met`);
       }
+      const made = ops.filter((o) => o.op === "create").length;
+      if (made > 0 && [...entries.values()].reduce((n, e) => n + e.length, made) > room.rows)
+        throw new Refusal("E_CAP_REACHED sandbox cap reached: entries");
       for (const o of ops) {
         if (o.op === "create") add(o.collection, o.data ?? {});
         else if (o.op !== "delete") Object.assign(entry(o.collection, o.id).data, o.data);
         else drop(o.collection, text(o.id));
       }
+      if (typeof a.idempotencyKey === "string") ran.add(a.idempotencyKey);
       return {};
     },
     catalog_products_list: () => ({
@@ -359,6 +367,6 @@ export function createFakePluggie(environment = "env") {
     if (!person) throw new Error(`nobody signed up as ${email}`);
     return person.id;
   };
-  return { fetchFn, rows, free, prices, payments, messages, events, letters, people, broken, add, userId };
+  return { fetchFn, rows, free, prices, payments, messages, events, letters, people, broken, room, add, userId };
 }
 export type FakePluggie = ReturnType<typeof createFakePluggie>;

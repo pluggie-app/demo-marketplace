@@ -18,6 +18,7 @@ import {
 } from "./model.ts";
 import { PAGES } from "./pages.ts";
 import { anything, find, findOne, update } from "./store.ts";
+import { makeRoom } from "./room.ts";
 import { isOldVisit, newDemoId } from "./visitor.ts";
 
 /** The shop's own data, written in small steps that are safe to repeat. */
@@ -253,7 +254,7 @@ export async function jobs(mcp: Mcp, origin: string, key: string): Promise<strin
   return list.map(([name]) => name).join(", ");
 }
 
-const DEMO_COLLECTIONS = [
+export const DEMO_COLLECTIONS = [
   "parcels",
   "orders",
   "carts",
@@ -412,6 +413,7 @@ export const STEPS = {
   tidy: (mcp: Mcp) => tidy(mcp),
   demo: tryDemo,
   tables: listTables,
+  room: makeRoom,
 } as const;
 export type Step = keyof typeof STEPS;
 export const isStep = (name: string): name is Step => Object.hasOwn(STEPS, name);

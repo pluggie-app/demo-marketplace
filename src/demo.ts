@@ -288,6 +288,10 @@ export async function startDemo(mcp: Mcp, id: string, now = Date.now()): Promise
   await mcp.call("transact", { ops: demoOps(id, now), idempotencyKey: `start-${id}` }, anything);
 }
 
+/** False once the visit's sample orders are erased to make room for newer visits. */
+export const isKept = async (mcp: Mcp, id: string): Promise<boolean> =>
+  (await findOne(mcp, "orders", z.object({}).loose(), "customer", id)) !== null;
+
 interface SampleDispute {
   /** Its place in the market's list of orders, from 1, or the visitor's own first order. */
   order: number | "own";
