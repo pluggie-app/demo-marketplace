@@ -63,6 +63,102 @@ content:
           label: Name
           required: true
       publicWrite: false
+    dispute_messages:
+      displayName: Dispute messages
+      fields:
+        - name: ref
+          type: text
+          label: Dispute
+          indexed: true
+          required: true
+        - name: customer
+          type: text
+          label: Shopper id
+          indexed: true
+          required: true
+        - name: side
+          type: text
+          label: Side
+          required: true
+        - name: name
+          type: text
+          label: Name
+          required: true
+        - name: text
+          type: text
+          label: Message
+          required: true
+        - name: at
+          type: number
+          label: Sent at (ms)
+      access:
+        private: true
+      publicWrite: false
+    disputes:
+      displayName: Disputes
+      fields:
+        - name: ref
+          type: text
+          label: Reference
+          unique: true
+          required: true
+        - name: number
+          type: text
+          label: Order number
+          indexed: true
+          required: true
+        - name: customer
+          type: text
+          label: Shopper id
+          indexed: true
+          required: true
+        - name: vendor
+          type: text
+          label: Maker
+          indexed: true
+          required: true
+        - name: parcel
+          type: text
+          label: Parcel
+          required: true
+        - name: problem
+          type: text
+          label: Problem
+          required: true
+        - name: status
+          type: enum
+          label: Status
+          options:
+            - open
+            - waiting_buyer
+            - waiting_maker
+            - closed
+          required: true
+        - name: owner
+          type: text
+          label: Owner
+        - name: due_at
+          type: number
+          label: Due at (ms)
+        - name: opened_by
+          type: text
+          label: Opened by
+          required: true
+        - name: opened_at
+          type: number
+          label: Opened at (ms)
+        - name: outcome
+          type: text
+          label: Outcome
+        - name: refund
+          type: text
+          label: Refund request
+        - name: closed_at
+          type: number
+          label: Closed at (ms)
+      access:
+        private: true
+      publicWrite: false
     makers:
       displayName: Maker accounts
       fields:
@@ -76,6 +172,51 @@ content:
           label: Shop
           unique: true
           required: true
+      publicWrite: false
+    order_notes:
+      displayName: Staff notes and rulings
+      fields:
+        - name: number
+          type: text
+          label: Order number
+          indexed: true
+          required: true
+        - name: customer
+          type: text
+          label: Shopper id
+          indexed: true
+          required: true
+        - name: author
+          type: text
+          label: Author
+          required: true
+        - name: role
+          type: text
+          label: Role
+          required: true
+        - name: text
+          type: text
+          label: Note
+          required: true
+        - name: at
+          type: number
+          label: Written at (ms)
+        - name: ref
+          type: text
+          label: Reference of a ruling or report
+          unique: true
+        - name: record
+          type: text
+          label: Ruling or report
+          indexed: true
+        - name: state
+          type: text
+          label: State
+        - name: details
+          type: json
+          label: Details
+      access:
+        private: true
       publicWrite: false
     orders:
       displayName: Orders
@@ -126,6 +267,12 @@ content:
         - name: placed_at
           type: number
           label: Placed at (ms)
+        - name: refunded
+          type: number
+          label: Refunded in cents
+        - name: cancelled_at
+          type: number
+          label: Cancelled at (ms)
       publicWrite: false
     pages:
       displayName: Pages
@@ -143,8 +290,7 @@ content:
           pattern: ^(/|(/[a-z0-9]+(-[a-z0-9]+)*)+)$
           required: true
           publicRead: true
-          patternHint: "a path like /about or /docs/getting-started: lowercase, digits,
-            dashes"
+          patternHint: 'a path like /about or /docs/getting-started: lowercase, digits, dashes'
         - name: body
           type: richtext
           label: Body
@@ -300,6 +446,74 @@ content:
         - name: delivered_at
           type: number
           label: Delivered at (ms)
+        - name: refunded
+          type: number
+          label: Refunded in cents
+        - name: cancelled_at
+          type: number
+          label: Cancelled at (ms)
+      publicWrite: false
+    refunds:
+      displayName: Refunds
+      fields:
+        - name: key
+          type: text
+          label: Request
+          unique: true
+          required: true
+        - name: number
+          type: text
+          label: Order number
+          indexed: true
+          required: true
+        - name: customer
+          type: text
+          label: Shopper id
+          indexed: true
+          required: true
+        - name: amount
+          type: number
+          label: Amount in cents
+        - name: split
+          type: json
+          label: Share of each parcel and of shipping
+        - name: reason
+          type: text
+          label: Reason
+          required: true
+        - name: status
+          type: enum
+          label: Status
+          options:
+            - waiting
+            - pending
+            - done
+            - declined
+          required: true
+        - name: cancels
+          type: boolean
+          label: Cancels the order
+        - name: dispute
+          type: text
+          label: Dispute
+        - name: returns
+          type: boolean
+          label: Puts the pieces back in stock
+        - name: asked_by
+          type: text
+          label: Asked by
+          required: true
+        - name: asked_at
+          type: number
+          label: Asked at (ms)
+        - name: decided_by
+          type: text
+          label: Decided by
+        - name: done_at
+          type: number
+          label: Done at (ms)
+      access:
+        private: true
       publicWrite: false
     reviews:
       displayName: Reviews
@@ -330,6 +544,69 @@ content:
         - name: order_number
           type: text
           label: Verified by order
+      publicWrite: false
+    staff:
+      displayName: Staff
+      fields:
+        - name: user
+          type: text
+          label: User id
+          unique: true
+          required: true
+        - name: name
+          type: text
+          label: Name
+          required: true
+        - name: role
+          type: enum
+          label: Role
+          options:
+            - support
+            - manager
+            - finance
+          required: true
+      access:
+        private: true
+      publicWrite: false
+    staff_log:
+      displayName: Staff actions
+      fields:
+        - name: customer
+          type: text
+          label: Shopper id
+          indexed: true
+          required: true
+        - name: actor
+          type: text
+          label: Who
+          required: true
+        - name: role
+          type: text
+          label: Role
+          required: true
+        - name: action
+          type: text
+          label: Action
+          required: true
+        - name: subject
+          type: text
+          label: Subject
+          indexed: true
+          required: true
+        - name: before
+          type: json
+          label: Before
+        - name: after
+          type: json
+          label: After
+        - name: reason
+          type: text
+          label: Reason
+        - name: at
+          type: number
+          label: At (ms)
+      access:
+        private: true
       publicWrite: false
     vendors:
       displayName: Vendors

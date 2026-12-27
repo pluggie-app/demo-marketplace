@@ -39,7 +39,7 @@ export interface DeskRow {
   waiting: number;
 }
 
-const isLate = (p: Parcel, now: number): boolean =>
+export const isLate = (p: Parcel, now: number): boolean =>
   p.status === "packing" && now - p.placedAt > PACKING_TIME;
 
 const toRow = (o: Order, waiting: number, now: number): DeskRow => ({

@@ -1,15 +1,18 @@
 import { z } from "zod";
+import { logOp, type Deed } from "./audit.ts";
 import type { DisputeStatus, Outcome, Problem } from "./dispute-list.ts";
 import type { Side } from "./disputes.ts";
 import type { Mcp } from "./mcp.ts";
 import { PRODUCTS, SHIPPING_CENTS, CURRENCY, VENDORS, skusOf } from "./model.ts";
 import { parcelData, splitByMaker, type OrderLine } from "./orders.ts";
 import type { ReportReason } from "./moderation-list.ts";
+import { SHIPPING_PART } from "./refunds.ts";
 import { newReport } from "./moderation.ts";
 import { createRecord } from "./records.ts";
 import type { Review } from "./reviews.ts";
 import { reviewKey, rulingRef, type Application } from "./rulings.ts";
 import type { ShipTo } from "./shopper.ts";
+import { ROLE_NAMES, type StaffRole } from "./staff.ts";
 import { anything, findOne } from "./store.ts";
 import { artOf } from "./art.ts";
 import { startedAt } from "./visitor.ts";
@@ -237,7 +240,7 @@ const buyerId = (visit: string, buyer: number | undefined): string =>
   buyer === undefined ? visit : `${visit}.b${buyer}`;
 
 /** One paid order and its parcels, as checkout would have left them. */
-function orderOps(visit: string, number: string, o: SampleOrder, now: number): Op[] {
+function orderOps(visit: string, number: string, o: SampleOrder, now: number, back?: SampleRefund): Op[] {
   const customer = buyerId(visit, o.buyer);
   const shipTo = o.buyer === undefined ? DEMO_ADDRESS : (BUYERS[o.buyer - 1] ?? DEMO_ADDRESS);
   const placed = Math.round(now - o.age * DAY);
@@ -263,11 +266,13 @@ function orderOps(visit: string, number: string, o: SampleOrder, now: number): O
       currency: CURRENCY,
       ship_to: shipTo,
       placed_at: placed,
+      ...(back && { refunded: back.amount }),
     }),
     ...[...splitByMaker(o.lines)].map(([vendor, lines]) =>
       add("parcels", {
         ...parcelData(number, customer, vendor, lines, shipTo, placed),
         ...travel(vendor),
+        ...(back?.vendor === vendor && { refunded: back.amount }),
       }),
     ),
   ];
@@ -405,6 +410,34 @@ const LAMP: SampleDispute = {
   ],
 };
 
+interface SampleRefund {
+  /** Its order's place in the market's list, from 1. */
+  order: number;
+  /** The maker whose parcel it is for; without one it gives back the shipping. */
+  vendor?: string;
+  amount: number;
+  age: number;
+  role: StaffRole;
+  reason: string;
+}
+const REFUNDED: readonly SampleRefund[] = [
+  {
+    order: 18,
+    amount: SHIPPING_CENTS,
+    age: 0.45,
+    role: "support",
+    reason: "The throw came two days after the promised date",
+  },
+  {
+    order: 19,
+    vendor: "saltmarsh-silver",
+    amount: 1500,
+    age: 1.4,
+    role: "manager",
+    reason: "Scratch on the back; the buyer keeps it for less",
+  },
+];
+
 /** What the staff area adds to a visit: a marketplace's worth of orders and work already under way. */
 export function staffOps(id: string, now: number): Op[] {
   const tag = tagOf(id);
@@ -460,8 +493,69 @@ export function staffOps(id: string, now: number): Op[] {
       ),
     ];
   };
+  const nameOf = (role: StaffRole): string => `Sample ${ROLE_NAMES[role].toLowerCase()}`;
+  const did = (role: StaffRole, i: number, age: number, deed: Omit<Deed, "customer">): Op =>
+    logOp(
+      { visit: id, role, name: nameOf(role) },
+      { ...deed, customer: buyerId(id, placed[i - 1]?.buyer) },
+      at(age),
+    );
+  const refunded = (r: SampleRefund): Op[] => {
+    const about = number(r.order);
+    const by = nameOf(r.role);
+    return [
+      add("refunds", {
+        key: `sample-${about}`,
+        number: about,
+        customer: buyerId(id, placed[r.order - 1]?.buyer),
+        amount: r.amount,
+        split: r.vendor ? {} : { [SHIPPING_PART]: r.amount },
+        reason: r.reason,
+        status: "done",
+        asked_by: by,
+        asked_at: at(r.age),
+        done_at: at(r.age),
+      }),
+      did(r.role, r.order, r.age, {
+        action: "refund.make",
+        subject: about,
+        before: { refunded: 0 },
+        after: { refunded: r.amount },
+        reason: r.reason,
+      }),
+    ];
+  };
   return [
-    ...placed.flatMap((o, i) => orderOps(id, number(i + 1), o, now)),
+    ...placed.flatMap((o, i) =>
+      orderOps(
+        id,
+        number(i + 1),
+        o,
+        now,
+        REFUNDED.find((r) => r.order === i + 1),
+      ),
+    ),
+    ...REFUNDED.flatMap(refunded),
+    did("support", 22, 0.3, {
+      action: "refund.ask",
+      subject: number(22),
+      before: { refunded: 0 },
+      after: { asked: 11_800 },
+      reason: "Lamp arrived with a cracked base; the photo shows it",
+    }),
+    did("support", 16, 1.5, {
+      action: "dispute.reject",
+      subject: `D${number(16).slice(2)}-1`,
+      before: { status: "open" },
+      after: { status: "closed", outcome: "none" },
+      reason: "The page says every glaze comes out a little different",
+    }),
+    did("support", 15, 0.6, {
+      action: "dispute.message",
+      subject: `D${number(15).slice(2)}-1`,
+      before: { status: "open" },
+      after: { status: "waiting_buyer" },
+    }),
     note(
       10,
       "Buyer asked where the throw is. Wrote to Threadwell; they are waiting for wool.",

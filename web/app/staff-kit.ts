@@ -10,11 +10,18 @@ import { empty, field, onSubmit } from "./ui.ts";
 export type Staff = NonNullable<Me["staff"]>;
 
 const LINKS: readonly { href: string; label: string; needs: Permission }[] = [
+  { href: "/staff", label: "Overview", needs: "orders.read" },
   { href: "/staff/orders", label: "Orders", needs: "orders.read" },
   { href: "/staff/disputes", label: "Disputes", needs: "disputes.read" },
   { href: "/staff/makers", label: "Makers", needs: "makers.read" },
   { href: "/staff/reports", label: "Reports", needs: "reports.decide" },
+  { href: "/staff/finance", label: "Finance", needs: "finance.read" },
+  { href: "/staff/audit", label: "Audit trail", needs: "audit.read" },
 ];
+
+/** Whether the address is this section or a page inside it; every section is inside the overview's. */
+const isAt = (href: string, path: string): boolean =>
+  path === href || (href !== "/staff" && path.startsWith(`${href}/`));
 
 const when = new Intl.DateTimeFormat("en-US", {
   month: "short",
@@ -28,7 +35,7 @@ export const moment = (at: number): Html =>
 const frame = (visit: Visit, staff: Staff, title: string, body: Html, actions?: Html): Html =>
   html`<div class="desk">
     <aside class="rail">
-      <a class="rail-brand" href="/staff/orders"
+      <a class="rail-brand" href="/staff"
         ><img src="/favicon.svg" alt="" width="26" height="26" /><span
           >Loomhaven<small>Staff</small></span
         ></a
@@ -36,9 +43,7 @@ const frame = (visit: Visit, staff: Staff, title: string, body: Html, actions?: 
       <nav aria-label="Staff">
         ${LINKS.filter((l) => staff.may.includes(l.needs)).map(
           (l) =>
-            html`<a
-              href="${l.href}"
-              ${visit.path.startsWith(l.href) || (visit.path === "/staff" && l === LINKS[0]) ? "aria-current=page" : ""}
+            html`<a href="${l.href}" ${isAt(l.href, visit.path) ? "aria-current=page" : ""}
               >${l.label}</a
             >`,
         )}
@@ -72,6 +77,21 @@ export function desk(
         title,
         body: html`<h1 class="sr">Staff</h1>
           ${empty("This is the staff area", "Your account does not work at Loomhaven. In the demo you can enter as staff.", { href: "/demo", label: "Try the demo" })}`,
+      };
+    const here = LINKS.find((l) => isAt(l.href, visit.path));
+    if (here && !staff.may.includes(here.needs))
+      return {
+        title,
+        body: frame(
+          visit,
+          staff,
+          title,
+          empty(
+            "Your role does not include this",
+            `You are here as ${staff.roleName.toLowerCase()}. Another role works with this page.`,
+            { href: "/staff", label: "Go to the overview" },
+          ),
+        ),
       };
     const screen = await draw(visit, staff);
     return {

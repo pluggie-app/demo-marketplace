@@ -95,6 +95,12 @@ export async function visitRefunds(mcp: Mcp, visit: string): Promise<Refund[]> {
   return rows.map(toRefund);
 }
 
+/** Every refund in this member of staff's scope, whatever became of it. */
+export async function scopedRefunds(mcp: Mcp, staff: Staff): Promise<Refund[]> {
+  const rows = await find(mcp, "refunds", refundSchema, [scopeFilter(staff)]);
+  return rows.filter((r) => inScope(staff, r.customer)).map(toRefund);
+}
+
 /** Every refund in this member of staff's scope that waits for a manager. */
 export async function waitingRefunds(mcp: Mcp, staff: Staff): Promise<Refund[]> {
   const rows = await find(mcp, "refunds", refundSchema, [

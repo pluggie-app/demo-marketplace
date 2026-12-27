@@ -1,3 +1,4 @@
+import "./no-eval.ts";
 import { DEMO_PARTS, isPart, PARTS } from "../../src/parts.ts";
 import { matchRoute } from "../shared/routes.ts";
 import * as account from "./account.ts";
@@ -9,6 +10,9 @@ import type { Screen, View, Visit } from "./screens.ts";
 import * as shop from "./shop.ts";
 import { dispute, disputes } from "./staff-disputes.ts";
 import { makerDeskFile, makersDesk } from "./staff-makers.ts";
+import { audit } from "./staff-audit.ts";
+import { finance } from "./staff-finance.ts";
+import { overview } from "./staff-overview.ts";
 import { reportsDesk } from "./staff-reports.ts";
 import * as staff from "./staff.ts";
 import { cartCount, shared } from "./state.ts";
@@ -38,7 +42,9 @@ const VIEWS: Record<string, View> = {
   messages: account.messages,
   settings: account.settings,
   "open-shop": workspace.openShop,
-  staff: staff.orders,
+  staff: overview,
+  "staff-audit": audit,
+  "staff-finance": finance,
   "staff-orders": staff.orders,
   "staff-order": staff.order,
   "staff-disputes": disputes,
