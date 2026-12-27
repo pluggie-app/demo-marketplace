@@ -13,6 +13,12 @@ export const ACTIONS = {
   "dispute.take": "Took a dispute",
   "dispute.release": "Gave a dispute back",
   "dispute.message": "Wrote in a dispute",
+  "maker.approve": "Approved a maker",
+  "maker.decline": "Declined a maker",
+  "maker.suspend": "Suspended a maker",
+  "maker.restore": "Restored a maker",
+  "report.hide": "Hid what was reported",
+  "report.keep": "Kept what was reported",
   "dispute.reject": "Closed a dispute without a refund",
 } as const;
 export type Action = keyof typeof ACTIONS;

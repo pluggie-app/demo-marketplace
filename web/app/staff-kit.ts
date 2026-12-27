@@ -12,6 +12,8 @@ export type Staff = NonNullable<Me["staff"]>;
 const LINKS: readonly { href: string; label: string; needs: Permission }[] = [
   { href: "/staff/orders", label: "Orders", needs: "orders.read" },
   { href: "/staff/disputes", label: "Disputes", needs: "disputes.read" },
+  { href: "/staff/makers", label: "Makers", needs: "makers.read" },
+  { href: "/staff/reports", label: "Reports", needs: "reports.decide" },
 ];
 
 const when = new Intl.DateTimeFormat("en-US", {
@@ -72,7 +74,17 @@ export function desk(
           ${empty("This is the staff area", "Your account does not work at Loomhaven. In the demo you can enter as staff.", { href: "/demo", label: "Try the demo" })}`,
       };
     const screen = await draw(visit, staff);
-    return { ...screen, body: frame(visit, staff, screen.title, screen.body, screen.actions) };
+    return {
+      ...screen,
+      body: frame(visit, staff, screen.title, screen.body, screen.actions),
+      mount(main) {
+        // On a phone the links scroll sideways; the current one must be in sight.
+        const links = must(main, ".rail nav");
+        const here = links.querySelector<HTMLElement>("[aria-current]");
+        if (here) links.scrollLeft = here.offsetLeft - links.offsetLeft;
+        screen.mount?.(main);
+      },
+    };
   };
 }
 

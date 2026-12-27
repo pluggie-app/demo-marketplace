@@ -20,7 +20,7 @@ export const visitorSchema = z.object({
 });
 export type Visitor = z.infer<typeof visitorSchema>;
 
-const DEMO = "demo_";
+export const DEMO = "demo_";
 const GUEST = "guest_";
 
 export const isDemo = (id: string): boolean => id.startsWith(DEMO);

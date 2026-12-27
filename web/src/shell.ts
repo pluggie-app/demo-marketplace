@@ -2,8 +2,9 @@ import { BRAND, COLLECTIONS } from "../../src/model.ts";
 import type { Mcp } from "../../src/mcp.ts";
 import { PAGES } from "../../src/pages.ts";
 import { isOwnArt } from "../../src/art.ts";
+import type { Visitor } from "../../src/visitor.ts";
 import { matchRoute } from "../shared/routes.ts";
-import { publicData, type WaitUntil } from "./public-data.ts";
+import { shopFor, type WaitUntil } from "./public-data.ts";
 
 /** The page the browser starts from: its own title, description and share picture for every address. */
 
@@ -24,7 +25,12 @@ const lost: Head = {
   index: false,
 };
 
-export async function headFor(path: string, mcp: Mcp, waitUntil: WaitUntil): Promise<Head> {
+export async function headFor(
+  path: string,
+  visitor: Pick<Visitor, "id"> | null,
+  mcp: Mcp,
+  waitUntil: WaitUntil,
+): Promise<Head> {
   const found = matchRoute(path);
   if (!found) return lost;
   const { route, params } = found;
@@ -42,7 +48,7 @@ export async function headFor(path: string, mcp: Mcp, waitUntil: WaitUntil): Pro
   }
   if (route.name !== "product" && route.name !== "maker") return head;
   try {
-    const { catalogue } = await publicData.get(mcp, waitUntil);
+    const { catalogue } = await shopFor(visitor, mcp, waitUntil);
     if (route.name === "product") {
       const p = catalogue.products.find((x) => x.handle === params.handle);
       if (!p) return lost;

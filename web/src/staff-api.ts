@@ -19,9 +19,19 @@ import {
   refund,
   refundInput,
 } from "../../src/refunds.ts";
+import {
+  decideMaker,
+  decideReport,
+  makerDesk,
+  makerFile,
+  makerInput,
+  reportDecisionInput,
+  reportDesk,
+} from "../../src/moderation.ts";
 import { allow, requireStaff, type Staff } from "../../src/staff.ts";
 import { param, type Ask, type Endpoint } from "./ask.ts";
 import { json, readBody } from "./http.ts";
+import { publicData } from "./public-data.ts";
 
 /** The staff area's API. The role comes from the signed cookie or the staff list, never from the page. */
 
@@ -38,6 +48,12 @@ const file = async (ask: Ask, staff: Staff): Promise<Response> =>
 
 const disputeNow = async (ask: Ask, staff: Staff): Promise<Response> =>
   json(await disputeFile(ask.mcp, staff, param(ask, "ref")));
+
+const maker = async (ask: Ask, staff: Staff): Promise<Response> =>
+  json(await makerFile(ask.mcp, staff, param(ask, "slug")));
+
+const reports = async (ask: Ask, staff: Staff): Promise<Response> =>
+  json({ reports: await reportDesk(ask.mcp, staff) });
 
 export const STAFF_ROUTES: readonly Endpoint[] = [
   staffOnly("GET", "/orders", async (ask, staff) =>
@@ -72,6 +88,22 @@ export const STAFF_ROUTES: readonly Endpoint[] = [
     return json({
       disputes: await disputeQueue(ask.mcp, staff, scopedOrders(ask.mcp, staff)),
     });
+  }),
+  staffOnly("GET", "/makers", async (ask, staff) =>
+    json({ makers: await makerDesk(ask.mcp, staff) }),
+  ),
+  staffOnly("GET", "/makers/:slug", maker),
+  staffOnly("POST", "/makers/:slug", async (ask, staff) => {
+    await decideMaker(ask.mcp, staff, param(ask, "slug"), await readBody(ask.request, makerInput));
+    publicData.forget();
+    return maker(ask, staff);
+  }),
+  staffOnly("GET", "/reports", reports),
+  staffOnly("POST", "/reports/:id", async (ask, staff) => {
+    const input = await readBody(ask.request, reportDecisionInput);
+    await decideReport(ask.mcp, staff, param(ask, "id"), input);
+    publicData.forget();
+    return reports(ask, staff);
   }),
   staffOnly("GET", "/disputes/:ref", disputeNow),
   staffOnly("POST", "/disputes/:ref/messages", async (ask, staff) => {

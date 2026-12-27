@@ -7,6 +7,7 @@ import { createInbox } from "./pluggie/inbox.ts";
 import { createPluggie } from "./pluggie/client.ts";
 import { ShopError } from "../../src/errors.ts";
 import { createIdentity } from "../../src/identity.ts";
+import { makeRoom } from "../../src/room.ts";
 import { isStep, jobs, STEPS, tidy } from "../../src/data.ts";
 import { createMcp, listTools, VISITOR } from "../../src/mcp.ts";
 import { readSession, sameText } from "../../src/session.ts";
@@ -75,7 +76,7 @@ async function job(request: Request, env: Env, name: string): Promise<Response> 
   const mcp = createMcp(env.PLUGGIE_API_URL, env.PLUGGIE_TOKEN, (...a) => fetch(...a));
   if (name === "abandoned-carts")
     return json({ reminded: await remindAbandonedCarts(mcp, Date.now()) });
-  if (name === "tidy-demo") return json({ done: await tidy(mcp) });
+  if (name === "tidy-demo") return json({ done: await tidy(mcp), room: await makeRoom(mcp) });
   return denied();
 }
 
@@ -128,7 +129,8 @@ async function handle(request: Request, env: Env, ctx: Context): Promise<Respons
   if (url.pathname.length > 1 && url.pathname.endsWith("/"))
     return Response.redirect(url.origin + url.pathname.replace(/\/+$/, "") + url.search, 308);
   const { mcp, waitUntil } = services(env, url, ctx);
-  return shell(await headFor(url.pathname, mcp, waitUntil), url);
+  const visitor = await readSession(env.SESSION_SECRET, cookieOf(request, SESSION_COOKIE));
+  return shell(await headFor(url.pathname, visitor, mcp, waitUntil), url);
 }
 
 const HEADERS = {
