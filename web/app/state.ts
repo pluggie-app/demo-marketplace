@@ -2,6 +2,7 @@ import type { Product } from "../../src/browse.ts";
 import type { Vendor } from "../../src/catalogue.ts";
 import type { Rating } from "../../src/reviews.ts";
 import type { Line } from "../../src/shopper.ts";
+import type { Permission, StaffRole } from "../../src/staff.ts";
 import type { Visitor } from "../../src/visitor.ts";
 
 export interface Me {
@@ -9,6 +10,14 @@ export interface Me {
   cart: Line[];
   wishes: string[];
   shop: Pick<Vendor, "slug" | "name" | "status"> | null;
+  staff: {
+    name: string;
+    role: StaffRole;
+    roleName: string;
+    may: Permission[];
+    /** What this person may refund of one order without a manager, in cents. */
+    refundLimit: number | null;
+  } | null;
 }
 export type Piece = Product & { rating: Rating | null };
 export interface Shop {
@@ -51,7 +60,7 @@ export const get = <T>(path: string): Promise<T> => send<T>("GET", path);
 
 /** The visitor and the catalogue, loaded once and shared by every screen. */
 class Shared {
-  me: Me = { visitor: null, cart: [], wishes: [], shop: null };
+  me: Me = { visitor: null, cart: [], wishes: [], shop: null, staff: null };
   private mine: Promise<Me> | undefined;
   private shop: { at: number; load: Promise<Shop> } | undefined;
   private readonly listeners: (() => void)[] = [];

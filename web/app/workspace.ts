@@ -127,6 +127,7 @@ const parcelCard = (p: Parcel): Html =>
         ${p.carrier && html`<p class="by">${p.carrier}${p.tracking && ` · ${p.tracking}`}</p>`}
       </div>
     </div>
+    ${p.refunded > 0 && html`<p class="note">Loomhaven refunded ${formatMoney(p.refunded)} of this parcel to the buyer.${p.status === "cancelled" && " Do not send it."}</p>`}
     ${
       p.status === "packing" &&
       html`<form class="ship" data-ship="${p.id}">
@@ -223,6 +224,7 @@ export const earned = bench("Earnings", ({ earnings: e }) => ({
     <aside class="summary">
       <dl class="sums">
         <div><dt>Sales in ${e.parcels} ${e.parcels === 1 ? "parcel" : "parcels"}</dt><dd>${formatMoney(e.sales)}</dd></div>
+        ${e.refunded > 0 && html`<div><dt>Refunded to buyers</dt><dd>−${formatMoney(e.refunded)}</dd></div>`}
         <div><dt>Loomhaven keeps ${FEE_PERCENT}%</dt><dd>−${formatMoney(e.fee)}</dd></div>
         <div class="total"><dt>You earned</dt><dd>${formatMoney(e.earned)}</dd></div>
       </dl>

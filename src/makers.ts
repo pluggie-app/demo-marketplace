@@ -25,6 +25,7 @@ import {
 } from "./model.ts";
 import { announce, parcelSchema, toParcel, type Parcel } from "./orders.ts";
 import { anything, create, find, findOne, update } from "./store.ts";
+import { inVisit } from "./staff.ts";
 import { isDemo, isMakerDemo, type Visitor } from "./visitor.ts";
 
 /** A maker's workspace. Every read and write starts from the shop the server says is theirs. */
@@ -368,11 +369,13 @@ export async function shopParcels(mcp: Mcp, visitor: Visitor, shop: Vendor): Pro
   const demo = isMakerDemo(visitor);
   const rows = await find(mcp, "parcels", parcelSchema, [
     { field: "vendor", op: "eq", value: shop.slug },
-    ...(demo ? [{ field: "customer", op: "eq" as const, value: visitor.id }] : []),
+    demo
+      ? { field: "customer", op: "startsWith", value: visitor.id }
+      : { not: { field: "customer", op: "startsWith", value: "demo_" } },
   ]);
   return rows
     .map(toParcel)
-    .filter((p) => demo || !isDemo(p.customer))
+    .filter((p) => (demo ? inVisit(visitor.id, p.customer) : !isDemo(p.customer)))
     .sort((a, b) => b.placedAt - a.placedAt);
 }
 
@@ -396,20 +399,25 @@ export async function shipParcel(
   now = Date.now(),
 ): Promise<Parcel> {
   const parcel = await ownParcel(mcp, visitor, id);
+  if (parcel.status === "cancelled")
+    throw new ShopError("conflict", "This order was cancelled. Do not send it.");
   try {
     await mcp.call(
       "update_entry_if",
       {
         collection: "parcels",
         id,
-        if: [{ field: "status", op: "eq", value: "packing" }],
+        if: [
+          { field: "status", op: "eq", value: "packing" },
+          { not: { field: "cancelled_at", op: "exists", value: true } },
+        ],
         data: { status: "shipped", ...input, shipped_at: now },
       },
       anything,
     );
   } catch (err) {
     if (parcel.status !== "packing" || isConflict(err))
-      throw new ShopError("conflict", "This parcel has already been sent.");
+      throw new ShopError("conflict", "This parcel was already sent or cancelled.");
     throw err;
   }
   await announce(
@@ -430,6 +438,8 @@ export async function shipParcel(
 
 export interface Earnings {
   sales: number;
+  /** Given back to buyers; the shop pays no fee on it. */
+  refunded: number;
   fee: number;
   earned: number;
   parcels: number;
@@ -437,9 +447,11 @@ export interface Earnings {
   pieces: { title: string; qty: number; total: number }[];
 }
 
-export function earnings(parcels: readonly Parcel[]): Earnings {
-  const sales = parcels.reduce((sum, p) => sum + p.subtotal, 0);
-  const fee = Math.round((sales * FEE_PERCENT) / 100);
+export function earnings(all: readonly Parcel[]): Earnings {
+  const sales = all.reduce((sum, p) => sum + p.subtotal, 0);
+  const refunded = all.reduce((sum, p) => sum + p.refunded, 0);
+  const fee = Math.round(((sales - refunded) * FEE_PERCENT) / 100);
+  const parcels = all.filter((p) => p.status !== "cancelled");
   const pieces = new Map<string, { title: string; qty: number; total: number }>();
   for (const l of parcels.flatMap((p) => p.lines)) {
     const have = pieces.get(l.title) ?? { title: l.title, qty: 0, total: 0 };
@@ -447,8 +459,9 @@ export function earnings(parcels: readonly Parcel[]): Earnings {
   }
   return {
     sales,
+    refunded,
     fee,
-    earned: sales - fee,
+    earned: sales - refunded - fee,
     parcels: parcels.length,
     toPack: parcels.filter((p) => p.status === "packing").length,
     pieces: [...pieces.values()].sort((a, b) => b.total - a.total),

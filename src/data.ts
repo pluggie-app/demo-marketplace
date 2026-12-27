@@ -18,7 +18,7 @@ import {
 } from "./model.ts";
 import { PAGES } from "./pages.ts";
 import { anything, find, findOne, update } from "./store.ts";
-import { isOldVisit, newDemoId } from "./visitor.ts";
+import { isOldVisit, oldBefore, newDemoId } from "./visitor.ts";
 
 /** The shop's own data, written in small steps that are safe to repeat. */
 
@@ -254,8 +254,15 @@ const DEMO_COLLECTIONS = [
   "wishlists",
   "addresses",
   "reviews",
+  "refunds",
+  "order_notes",
+  "staff_log",
+  "disputes",
+  "dispute_messages",
 ] as const;
 const BATCH = 25;
+/** A run stays under the 50 calls one request may make. */
+const TIDY_BATCHES = 10;
 
 /** Erases what a visitor kept, one batch for each collection. */
 export async function eraseOwned(
@@ -293,26 +300,29 @@ const ownedRow = z.object({ customer: z.string() });
 
 /** Erases old demo visits and guest carts, then puts the sample workshops' prices and stock back. */
 export async function tidy(mcp: Mcp, now = Date.now()): Promise<string> {
-  let erased = 0;
   const visits = [
     ...DEMO_COLLECTIONS.map((collection) => [collection, "demo_"] as const),
     ["carts", "guest_"] as const,
     ["wishlists", "guest_"] as const,
   ];
+  const old: { op: "delete"; collection: string; id: string }[] = [];
   for (const [collection, prefix] of visits) {
     const rows = await find(
       mcp,
       collection,
       ownedRow,
-      [{ field: "customer", op: "startsWith", value: prefix }],
-      200,
+      [
+        { field: "customer", op: "startsWith", value: prefix },
+        { field: "customer", op: "lt", value: oldBefore(prefix, now) },
+      ],
+      100,
     );
-    erased += await erase(
-      mcp,
-      collection,
-      rows.filter((r) => isOldVisit(r.customer, now)).slice(0, BATCH),
-    );
+    for (const r of rows)
+      if (isOldVisit(r.customer, now)) old.push({ op: "delete", collection, id: r.id });
   }
+  const erased = Math.min(old.length, TIDY_BATCHES * BATCH);
+  for (let from = 0; from < erased; from += BATCH)
+    await mcp.call("transact", { ops: old.slice(from, from + BATCH) }, anything);
   const seeds = PRODUCTS.flatMap((p) => skusOf(p).map((s) => ({ ...s, stock: p.stock })));
   const codes = seeds.map((s) => s.code);
   const [prices, stock] = await Promise.all([unitPrices(mcp, codes), stockOf(mcp, codes)]);

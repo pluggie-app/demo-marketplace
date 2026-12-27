@@ -1,3 +1,4 @@
+import { DEMO_PARTS, isPart, PARTS } from "../../src/parts.ts";
 import { matchRoute } from "../shared/routes.ts";
 import * as account from "./account.ts";
 import { listenForWishes } from "./cards.ts";
@@ -6,6 +7,7 @@ import { html, must, put } from "./html.ts";
 import * as pages from "./pages.ts";
 import type { Screen, View, Visit } from "./screens.ts";
 import * as shop from "./shop.ts";
+import * as staff from "./staff.ts";
 import { cartCount, shared } from "./state.ts";
 import { icon, toast, wordsOf } from "./ui.ts";
 import * as workspace from "./workspace.ts";
@@ -33,6 +35,9 @@ const VIEWS: Record<string, View> = {
   messages: account.messages,
   settings: account.settings,
   "open-shop": workspace.openShop,
+  staff: staff.orders,
+  "staff-orders": staff.orders,
+  "staff-order": staff.order,
   workspace: workspace.today,
   parcels: workspace.parcels,
   pieces: workspace.pieces,
@@ -73,7 +78,7 @@ put(
 const main = must(app, "#main");
 
 function drawChrome(): void {
-  const { visitor, shop: own } = shared.me;
+  const { visitor, shop: own, staff: job } = shared.me;
   const count = cartCount();
   const bag = html`${icon("bag")}${count > 0 && html`<span class="count">${count}</span>`}`;
   const cartName = `Cart, ${count} ${count === 1 ? "piece" : "pieces"}`;
@@ -83,7 +88,7 @@ function drawChrome(): void {
   const person = visitor ? "/account" : "/sign-in";
   put(
     must(app, "#mine"),
-    html`${own && html`<a class="bench" href="/workspace">Workspace</a>`}
+    html`${job && html`<a class="bench" href="/staff">Staff</a>`}${own && html`<a class="bench" href="/workspace">Workspace</a>`}
       <a href="/wishlist" aria-label="Wishlist">${icon("heart")}</a>
       <a href="/cart" aria-label="${cartName}">${bag}</a>
       <a href="${person}" aria-label="${visitor ? "Your account" : "Sign in"}">${icon("person")}</a>`,
@@ -103,14 +108,14 @@ function drawChrome(): void {
   for (const b of main.querySelectorAll<HTMLElement>("[data-wish]"))
     b.setAttribute("aria-pressed", String(shared.me.wishes.includes(b.dataset.wish ?? "")));
   const demo = visitor && visitor.kind !== "user";
-  const maker = visitor?.kind === "demo-maker";
+  const part = visitor?.kind.replace("demo-", "");
   put(
     must(app, "#demo-bar"),
     demo
       ? html`<div class="demo-bar">
-          <span>${maker ? "Demo maker" : "Demo shopper"}</span>
-          <button type="button" data-demo="${maker ? "shopper" : "maker"}">Switch to ${maker ? "shopper" : "maker"}</button>
-          <button type="button" data-demo="leave">Leave</button>
+          <span>Sample data, test payments</span>
+          <label>You are the <select id="part">${DEMO_PARTS.map((p) => html`<option value="${p}" ${p === part ? "selected" : ""}>${PARTS[p].name}</option>`)}</select></label>
+          <button type="button" id="leave">Leave</button>
         </div>`
       : html``,
   );
@@ -152,6 +157,7 @@ async function show(how: "fresh" | "same" | "back"): Promise<void> {
     // A new element drops the listeners of the screen before it.
     const fresh = document.createElement("div");
     fresh.className = "screen-root";
+    document.body.dataset.area = url.pathname.startsWith("/staff") && shared.me.staff ? "staff" : "shop";
     fresh.dataset.route = found?.route.name ?? "missing";
     put(fresh, screen.body);
     main.replaceChildren(fresh);
@@ -219,17 +225,26 @@ must(app, "#search").addEventListener("submit", (e) => {
   go(q ? `/shop?q=${encodeURIComponent(q)}` : "/shop");
 });
 
-must(app, "#demo-bar").addEventListener("click", (e) => {
-  const button = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-demo]") : null;
-  const to = button?.dataset.demo;
-  if (!to) return;
-  const change =
-    to === "leave"
-      ? account.leave().then(() => go("/"))
-      : account
-          .enterDemo(to === "maker" ? "maker" : "shopper")
-          .then(() => go(to === "maker" ? "/workspace" : "/account"));
-  change.catch((err: unknown) => toast(wordsOf(err)));
+const demoBar = must(app, "#demo-bar");
+demoBar.addEventListener("change", (e) => {
+  if (!(e.target instanceof HTMLSelectElement)) return;
+  const to = e.target.value;
+  if (!isPart(to)) return;
+  e.target.setAttribute("aria-busy", "true");
+  account
+    .enterDemo(to)
+    .then(() => go(PARTS[to].start))
+    .catch((err: unknown) => {
+      drawChrome();
+      toast(wordsOf(err));
+    });
+});
+demoBar.addEventListener("click", (e) => {
+  if (!(e.target instanceof Element) || !e.target.closest("#leave")) return;
+  account
+    .leave()
+    .then(() => go("/"))
+    .catch((err: unknown) => toast(wordsOf(err)));
 });
 
 listenForWishes();
