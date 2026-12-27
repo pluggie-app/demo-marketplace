@@ -1,4 +1,5 @@
 import type { Variant, Vendor } from "../../src/catalogue.ts";
+import type { Dispute } from "../../src/disputes.ts";
 import type { Earnings, ShopProduct } from "../../src/makers.ts";
 import { CARRIERS, FEE_PERCENT, formatMoney, KINDS } from "../../src/model.ts";
 import type { Parcel } from "../../src/orders.ts";
@@ -6,6 +7,7 @@ import { askToSignIn, badge } from "./account.ts";
 import { html, must, put, type Html } from "./html.ts";
 import { need, type Screen, type View, type Visit } from "./screens.ts";
 import { ApiError, get, send, shared } from "./state.ts";
+import { disputeBox, mountTalk } from "./talk.ts";
 import {
   choose,
   confirmed,
@@ -26,6 +28,9 @@ interface Bench {
   products: ShopProduct[];
   parcels: Parcel[];
   earnings: Earnings;
+  disputes: Dispute[];
+  /** Pieces sent back to a sample workshop, by handle. */
+  returned: Record<string, number>;
 }
 
 const TABS = [
@@ -67,14 +72,18 @@ const frame = (visit: Visit, shop: Pick<Vendor, "name" | "status">, title: strin
     ${shop.status === "review" && html`<p class="note">Your shop is waiting for a look by Loomhaven. Add pieces now; shoppers see them once it is open.</p>`}
     ${inner}`;
 
-export const today = bench("Today", ({ products, parcels, earnings: e }) => {
+export const today = bench("Today", ({ products, parcels, earnings: e, disputes }) => {
   const waiting = parcels.filter((p) => p.status === "packing");
   const low = products.filter((p) => p.available <= LOW);
+  const asked = disputes.filter((d) => d.status === "waiting_maker").length;
   return {
     body: html`<div class="figures">
         <a href="/workspace/orders"><b>${e.toPack}</b> to pack</a>
+        ${asked > 0 && html`<a href="/workspace/orders"><b>${asked}</b> ${asked === 1 ? "buyer waits" : "buyers wait"} for your answer</a>`}
         <a href="/workspace/earnings"><b>${formatMoney(e.earned)}</b> earned</a>
-        <a href="/workspace/pieces"><b>${products.length}</b> ${products.length === 1 ? "piece" : "pieces"} on sale</a>
+        <a href="/workspace/pieces"
+          ><b>${products.length}</b> ${products.length === 1 ? "piece" : "pieces"} on sale</a
+        >
       </div>
       <div class="split even">
         <section>
@@ -91,8 +100,12 @@ export const today = bench("Today", ({ products, parcels, earnings: e }) => {
           <h2>Running low</h2>
           ${
             low.length > 0
-              ? html`<ul class="rows">${low.map((p) => html`<li><a href="/workspace/pieces/${p.handle}">${p.title}</a><span class="by">${p.available} left</span></li>`)}</ul>`
-              : html`<p class="quiet-text">${products.length > 0 ? `Every piece has more than ${LOW} in stock.` : "Add your first piece to start selling."}</p>`
+              ? html`<ul class="rows">
+                  ${low.map((p) => html`<li><a href="/workspace/pieces/${p.handle}">${p.title}</a><span class="by">${p.available} left</span></li>`)}
+                </ul>`
+              : html`<p class="quiet-text">
+                  ${products.length > 0 ? `Every piece has more than ${LOW} in stock.` : "Add your first piece to start selling."}
+                </p>`
           }
           ${products.length === 0 && html`<a class="button" href="/workspace/pieces/new">Add a piece</a>`}
         </section>
@@ -100,7 +113,7 @@ export const today = bench("Today", ({ products, parcels, earnings: e }) => {
   };
 });
 
-const parcelCard = (p: Parcel): Html =>
+const parcelCard = (p: Parcel, disputes: readonly Dispute[]): Html =>
   html`<section class="parcel" data-parcel="${p.id}">
     <header>
       <h2>${icon("parcel")} ${p.number}</h2>
@@ -114,7 +127,9 @@ const parcelCard = (p: Parcel): Html =>
               <span class="frame tiny">${picture(l.image, "")}</span>
               <div>
                 <h3>${l.title}</h3>
-                <p class="by">${[optionText(l.options), `${l.qty} × ${formatMoney(l.unit)}`].filter(Boolean).join(" · ")}</p>
+                <p class="by">
+                  ${[optionText(l.options), `${l.qty} × ${formatMoney(l.unit)}`].filter(Boolean).join(" · ")}
+                </p>
               </div>
               <p class="price">${formatMoney(l.total)}</p>
             </li>`,
@@ -133,7 +148,9 @@ const parcelCard = (p: Parcel): Html =>
       html`<form class="ship" data-ship="${p.id}">
         <div class="field">
           <label for="c-${p.id}">Travels by</label>
-          <select id="c-${p.id}" name="carrier">${CARRIERS.map((c) => html`<option>${c}</option>`)}</select>
+          <select id="c-${p.id}" name="carrier">
+            ${CARRIERS.map((c) => html`<option>${c}</option>`)}
+          </select>
         </div>
         <div class="field">
           <label for="t-${p.id}">Tracking number <small>optional</small></label>
@@ -142,36 +159,43 @@ const parcelCard = (p: Parcel): Html =>
         <button class="button" type="submit">Mark as sent</button>
       </form>`
     }
+    ${disputes.filter((d) => d.number === p.number).map((d) => disputeBox(d, "maker", `/workspace/disputes/${d.ref}/messages`))}
   </section>`;
 
-export const parcels = bench("Orders", ({ parcels: all }, visit) => {
+export const parcels = bench("Orders", ({ parcels: all, disputes }, visit) => {
+  const card = (p: Parcel): Html => parcelCard(p, disputes);
   const open = all.filter((p) => p.status === "packing");
   const rest = all.filter((p) => p.status !== "packing");
   return {
     body: html`<div class="stack">
       ${isDemoMaker() && html`<p class="hint">In the demo you see your own sample orders only. <a href="/shop?vendor=Kiln+%26+Kin">Order something</a> and it lands here.</p>`}
       <h2>To pack</h2>
-      ${open.length > 0 ? open.map(parcelCard) : html`<p class="quiet-text">Nothing is waiting. New orders appear here.</p>`}
-      ${rest.length > 0 && html`<h2>Sent</h2>${rest.map(parcelCard)}`}
+      ${open.length > 0 ? open.map(card) : html`<p class="quiet-text">Nothing is waiting. New orders appear here.</p>`}
+      ${
+        rest.length > 0 &&
+        html`<h2>Sent</h2>
+          ${rest.map(card)}`
+      }
     </div>`,
     mount(main) {
+      mountTalk(main, visit.again);
       for (const f of main.querySelectorAll<HTMLFormElement>("[data-ship]"))
         onSubmit(f, async (data) => {
           const parcel = open.find((p) => p.id === f.dataset.ship);
-          const card = f.closest(".parcel");
-          if (!parcel || !card) throw new Error("the form has no parcel");
+          const old = f.closest(".parcel");
+          if (!parcel || !old) throw new Error("the form has no parcel");
           const carrier = text(data, "carrier");
           const tracking = text(data, "tracking");
           const sent = document.createElement("div");
           put(
             sent,
-            parcelCard({ ...parcel, status: "shipped", carrier, tracking, shippedAt: Date.now() }),
+            card({ ...parcel, status: "shipped", carrier, tracking, shippedAt: Date.now() }),
           );
-          card.replaceWith(sent);
+          old.replaceWith(sent);
           try {
             await send("POST", `/workspace/parcels/${parcel.id}/sent`, { carrier, tracking });
           } catch (err) {
-            sent.replaceWith(card);
+            sent.replaceWith(old);
             throw err;
           }
           toast("Marked as sent. The shopper sees it now.");
@@ -181,7 +205,7 @@ export const parcels = bench("Orders", ({ parcels: all }, visit) => {
   };
 });
 
-export const pieces = bench("Pieces", ({ products }) => ({
+export const pieces = bench("Pieces", ({ products, returned }) => ({
   body: html`<div class="section-head">
       <p>${products.length} ${products.length === 1 ? "piece" : "pieces"}</p>
       ${!isDemoMaker() && html`<a class="button" href="/workspace/pieces/new">Add a piece</a>`}
@@ -196,15 +220,23 @@ export const pieces = bench("Pieces", ({ products }) => ({
                     <span class="frame tiny">${picture(p.image, "")}</span>
                     <div>
                       <h2>${p.title}</h2>
-                      <p class="by">${p.kind}, ${p.skus.length} ${p.skus.length === 1 ? "variant" : "variants"}</p>
+                      <p class="by">
+                        ${p.kind}, ${p.skus.length} ${p.skus.length === 1 ? "variant" : "variants"}
+                      </p>
                     </div>
-                    <span class="badge" data-status="${p.available <= LOW ? "cancelled" : ""}">${p.available} in stock</span>
+                    <span class="badge" data-status="${p.available <= LOW ? "cancelled" : ""}"
+                      >${p.available + (returned[p.handle] ?? 0)} in stock</span
+                    >${returned[p.handle] && html` <small>${returned[p.handle]} came back</small>`}
                     <p class="price">${formatMoney(p.priceFrom)}</p>
                   </a>
                 </li>`,
             )}
           </ul>`
-        : empty("Nothing on the shelf", "Add a piece with a photo, a price and how many you have.", { href: "/workspace/pieces/new", label: "Add a piece" })
+        : empty(
+            "Nothing on the shelf",
+            "Add a piece with a photo, a price and how many you have.",
+            { href: "/workspace/pieces/new", label: "Add a piece" },
+          )
     }`,
 }));
 
@@ -215,18 +247,48 @@ export const earned = bench("Earnings", ({ earnings: e }) => ({
       ${
         e.pieces.length > 0
           ? html`<table>
-              <thead><tr><th scope="col">Piece</th><th scope="col">Sold</th><th scope="col">Sales</th></tr></thead>
-              <tbody>${e.pieces.map((p) => html`<tr><th scope="row">${p.title}</th><td>${p.qty}</td><td>${formatMoney(p.total)}</td></tr>`)}</tbody>
+              <thead>
+                <tr>
+                  <th scope="col">Piece</th>
+                  <th scope="col">Sold</th>
+                  <th scope="col">Sales</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${e.pieces.map(
+                  (p) =>
+                    html`<tr>
+                      <th scope="row">${p.title}</th>
+                      <td>${p.qty}</td>
+                      <td>${formatMoney(p.total)}</td>
+                    </tr>`,
+                )}
+              </tbody>
             </table>`
           : html`<p class="quiet-text">Your first sale shows up here.</p>`
       }
     </section>
     <aside class="summary">
       <dl class="sums">
-        <div><dt>Sales in ${e.parcels} ${e.parcels === 1 ? "parcel" : "parcels"}</dt><dd>${formatMoney(e.sales)}</dd></div>
-        ${e.refunded > 0 && html`<div><dt>Refunded to buyers</dt><dd>−${formatMoney(e.refunded)}</dd></div>`}
-        <div><dt>Loomhaven keeps ${FEE_PERCENT}%</dt><dd>−${formatMoney(e.fee)}</dd></div>
-        <div class="total"><dt>You earned</dt><dd>${formatMoney(e.earned)}</dd></div>
+        <div>
+          <dt>Sales in ${e.parcels} ${e.parcels === 1 ? "parcel" : "parcels"}</dt>
+          <dd>${formatMoney(e.sales)}</dd>
+        </div>
+        ${
+          e.refunded > 0 &&
+          html`<div>
+            <dt>Refunded to buyers</dt>
+            <dd>−${formatMoney(e.refunded)}</dd>
+          </div>`
+        }
+        <div>
+          <dt>Loomhaven keeps ${FEE_PERCENT}%</dt>
+          <dd>−${formatMoney(e.fee)}</dd>
+        </div>
+        <div class="total">
+          <dt>You earned</dt>
+          <dd>${formatMoney(e.earned)}</dd>
+        </div>
       </dl>
       <p class="hint">Payments run in test mode, so nothing is paid out.</p>
     </aside>
@@ -247,7 +309,9 @@ const readDetails = (data: FormData) => ({
 export const shopDetails = bench("Shop details", ({ shop }, visit) => ({
   body: isDemoMaker()
     ? html`<div class="narrow left">
-        <p class="note">The sample workshop keeps its own words. Open your own shop to write yours.</p>
+        <p class="note">
+          The sample workshop keeps its own words. Open your own shop to write yours.
+        </p>
         <p><b>${shop.tagline}</b></p>
         <p>${shop.about}</p>
         <a class="link" href="/makers/${shop.slug}">See its page ${icon("arrow")}</a>
@@ -289,17 +353,25 @@ export const openShop: View = async (visit) => {
           <a class="button" href="/sign-up?next=/sell/start">Create an account</a>
           <a class="button plain" href="/sign-in?next=/sell/start">Sign in</a>
         </div>
-        <p class="hint">Want to see the workspace first? <a href="/demo">Try it as a sample maker</a>.</p>
+        <p class="hint">
+          Want to see the workspace first? <a href="/demo">Try it as a sample maker</a>.
+        </p>
       </div>`,
     };
   return {
     title: "Open your shop",
     body: html`<div class="narrow">
       <h1>Open your shop</h1>
-      <p class="lead">Your shop is private until Loomhaven has looked at it. You can add pieces right away.</p>
+      <p class="lead">
+        Your shop is private until Loomhaven has looked at it. You can add pieces right away.
+      </p>
       <form id="open" class="stack">
         ${field({ name: "name", label: "Shop name", problem: "Name your shop.", extra: 'maxlength="60"', autocomplete: "organization" })}
-        ${choose("craft", "Craft", KINDS.map((k) => ({ value: k, label: k })))}
+        ${choose(
+          "craft",
+          "Craft",
+          KINDS.map((k) => ({ value: k, label: k })),
+        )}
         ${detailFields()}
         <div><button class="button wide" type="submit">Open shop</button></div>
       </form>
@@ -367,7 +439,11 @@ export const newPiece: View = async (visit) => {
           ${field({ name: "title", label: "Name", problem: "Name the piece.", extra: 'maxlength="100"' })}
           ${field({ name: "description", label: "Description", rows: 5, hint: "Size, feel, how it is made.", problem: "Describe the piece.", extra: 'maxlength="2000"' })}
           <div class="pair">
-            ${choose("kind", "Craft", KINDS.map((k) => ({ value: k, label: k })))}
+            ${choose(
+              "kind",
+              "Craft",
+              KINDS.map((k) => ({ value: k, label: k })),
+            )}
             ${field({ name: "material", label: "Material", problem: "Say what it is made of.", extra: 'maxlength="60"' })}
           </div>
           <div class="pair">
@@ -387,7 +463,16 @@ export const newPiece: View = async (visit) => {
             <label for="f-photo">Photo</label>
             <span class="hint" id="f-photo-h">Upright photos look best.</span>
             <div class="frame" id="preview" hidden></div>
-            <input id="f-photo" name="photo" type="file" accept="image/*" required aria-invalid="false" aria-describedby="f-photo-h" data-error="f-photo-e" />
+            <input
+              id="f-photo"
+              name="photo"
+              type="file"
+              accept="image/*"
+              required
+              aria-invalid="false"
+              aria-describedby="f-photo-h"
+              data-error="f-photo-e"
+            />
             <p class="problem" id="f-photo-e" data-say="Add a photo of the piece." hidden></p>
           </div>
           <button class="button wide" type="submit">Put it on the shelf</button>
@@ -450,21 +535,54 @@ export const piece: View = async (visit) => {
   return {
     title: p.title,
     body: html`<p><a class="link" href="/workspace/pieces">All pieces</a></p>
-      <header class="page-head"><h1>${p.title}</h1><a class="link" href="/products/${handle}">See it in the shop ${icon("arrow")}</a></header>
+      <header class="page-head">
+        <h1>${p.title}</h1>
+        <a class="link" href="/products/${handle}">See it in the shop ${icon("arrow")}</a>
+      </header>
       <div class="split">
         <div class="stack">
           <form id="stock">
             <h2>Price and stock</h2>
             ${demo && html`<p class="hint">In the demo, a price stays within 20% of the usual one and stock between 1 and 99.</p>`}
             <table class="stock-table">
-              <thead><tr><th scope="col">Variant</th><th scope="col">Price in dollars</th><th scope="col">In stock</th></tr></thead>
+              <thead>
+                <tr>
+                  <th scope="col">Variant</th>
+                  <th scope="col">Price in dollars</th>
+                  <th scope="col">In stock</th>
+                </tr>
+              </thead>
               <tbody>
                 ${variants.map((v, i) => {
                   const name = optionText(v.options) || "The piece";
                   return html`<tr>
                     <th scope="row">${name}</th>
-                    <td><input name="price-${i}" type="number" min="1" max="10000" step="0.01" inputmode="decimal" required value="${dollars(v.price)}" aria-label="Price of ${name} in dollars" /></td>
-                    <td><input name="stock-${i}" type="number" min="0" max="9999" step="1" inputmode="numeric" required value="${v.available}" aria-label="Stock of ${name}" /></td>
+                    <td>
+                      <input
+                        name="price-${i}"
+                        type="number"
+                        min="1"
+                        max="10000"
+                        step="0.01"
+                        inputmode="decimal"
+                        required
+                        value="${dollars(v.price)}"
+                        aria-label="Price of ${name} in dollars"
+                      />
+                    </td>
+                    <td>
+                      <input
+                        name="stock-${i}"
+                        type="number"
+                        min="0"
+                        max="9999"
+                        step="1"
+                        inputmode="numeric"
+                        required
+                        value="${v.available}"
+                        aria-label="Stock of ${name}"
+                      />
+                    </td>
                   </tr>`;
                 })}
               </tbody>

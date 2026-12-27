@@ -24,6 +24,7 @@ import {
   skusOf,
 } from "./model.ts";
 import { announce, parcelSchema, toParcel, type Parcel } from "./orders.ts";
+import { visitRefunds } from "./refunds.ts";
 import { anything, create, find, findOne, update } from "./store.ts";
 import { inVisit } from "./staff.ts";
 import { isDemo, isMakerDemo, type Visitor } from "./visitor.ts";
@@ -81,11 +82,7 @@ export function slugify(text: string): string {
 }
 
 /** Opens a shop for a signed-in person. It stays out of the public shop until Loomhaven has looked at it. */
-export async function openShop(
-  mcp: Mcp,
-  visitor: Visitor,
-  input: OpenShopInput,
-): Promise<Vendor> {
+export async function openShop(mcp: Mcp, visitor: Visitor, input: OpenShopInput): Promise<Vendor> {
   if (visitor.kind !== "user")
     throw new ShopError("sign_in", "Create an account first, then open your shop.");
   const [mine, vendors] = await Promise.all([shopOf(mcp, visitor), listVendors(mcp)]);
@@ -377,6 +374,23 @@ export async function shopParcels(mcp: Mcp, visitor: Visitor, shop: Vendor): Pro
     .map(toParcel)
     .filter((p) => (demo ? inVisit(visitor.id, p.customer) : !isDemo(p.customer)))
     .sort((a, b) => b.placedAt - a.placedAt);
+}
+
+/** Pieces sent back to a sample workshop. The shared shelves stay as they are, so they are counted apart. */
+export async function returnedPieces(
+  mcp: Mcp,
+  visitor: Visitor,
+  parcels: readonly Parcel[],
+): Promise<Record<string, number>> {
+  if (!isMakerDemo(visitor)) return {};
+  const refunds = (await visitRefunds(mcp, visitor.id)).filter(
+    (r) => r.returns && r.status === "done",
+  );
+  const back: Record<string, number> = {};
+  for (const p of parcels)
+    if (refunds.some((r) => r.number === p.number && (r.cancels || r.split[p.id])))
+      for (const l of p.lines) back[l.handle] = (back[l.handle] ?? 0) + l.qty;
+  return back;
 }
 
 export const shipInput = z.object({

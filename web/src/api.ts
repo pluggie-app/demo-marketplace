@@ -2,6 +2,15 @@ import { z } from "zod";
 import { productOf, productVariants, quote } from "../../src/catalogue.ts";
 import { eraseOwned } from "../../src/data.ts";
 import { DEMO_NAME, startDemo, startStaffDemo } from "../../src/demo.ts";
+import {
+  openInput,
+  orderDisputes,
+  replyAsBuyer,
+  replyAsMaker,
+  replyInput,
+  reportProblem,
+  shopDisputes,
+} from "../../src/disputes.ts";
 import { ShopError } from "../../src/errors.ts";
 import { signInInput, signUpInput, type Account } from "../../src/identity.ts";
 import {
@@ -12,6 +21,7 @@ import {
   openShop,
   openShopInput,
   requireShop,
+  returnedPieces,
   retireProduct,
   saveProduct,
   saveShopDetails,
@@ -250,14 +260,12 @@ const ROUTES: readonly Endpoint[] = [
   [
     "POST",
     "/sign-up",
-    async (ask) =>
-      enter(ask, await ask.identity.signUp(await readBody(ask.request, signUpInput))),
+    async (ask) => enter(ask, await ask.identity.signUp(await readBody(ask.request, signUpInput))),
   ],
   [
     "POST",
     "/sign-in",
-    async (ask) =>
-      enter(ask, await ask.identity.signIn(await readBody(ask.request, signInInput))),
+    async (ask) => enter(ask, await ask.identity.signIn(await readBody(ask.request, signInInput))),
   ],
   [
     "POST",
@@ -311,7 +319,8 @@ const ROUTES: readonly Endpoint[] = [
     "/account",
     async (ask) => {
       const me = shopper(ask);
-      if (me.kind !== "user") throw new ShopError("forbidden", "The demo has no account to delete.");
+      if (me.kind !== "user")
+        throw new ShopError("forbidden", "The demo has no account to delete.");
       if (await shopOf(ask.mcp, me))
         throw new ShopError("conflict", "You run a shop. Write to us to close it first.");
       await ask.identity.remove(me.id);
@@ -328,9 +337,7 @@ const ROUTES: readonly Endpoint[] = [
     "POST",
     "/addresses",
     async (ask) =>
-      json(
-        await addAddress(ask.mcp, shopper(ask).id, await readBody(ask.request, shipToSchema)),
-      ),
+      json(await addAddress(ask.mcp, shopper(ask).id, await readBody(ask.request, shipToSchema))),
   ],
   [
     "DELETE",
@@ -365,21 +372,48 @@ const ROUTES: readonly Endpoint[] = [
     "/orders/:number",
     async (ask) => {
       const me = shopper(ask);
-      const [order, { reviews }] = await Promise.all([
-        getOrder(ask.mcp, me.id, param(ask, "number")),
+      const number = param(ask, "number");
+      const [order, disputes, { reviews }] = await Promise.all([
+        getOrder(ask.mcp, me.id, number),
+        orderDisputes(ask.mcp, me.id, number),
         read(ask),
       ]);
       const reviewed = reviews.filter((r) => r.customer === me.id).map((r) => r.handle);
-      return json({ ...order, reviewed });
+      return json({ ...order, reviewed, disputes });
     },
   ],
   [
     "POST",
     "/orders/:number/parcels/:id/arrived",
     async (ask) =>
-      json(
-        await confirmArrival(ask.mcp, shopper(ask).id, param(ask, "number"), param(ask, "id")),
-      ),
+      json(await confirmArrival(ask.mcp, shopper(ask).id, param(ask, "number"), param(ask, "id"))),
+  ],
+  [
+    "POST",
+    "/orders/:number/disputes",
+    async (ask) => {
+      const input = await readBody(ask.request, openInput);
+      return json(await reportProblem(ask.mcp, shopper(ask).id, param(ask, "number"), input));
+    },
+  ],
+  [
+    "POST",
+    "/disputes/:ref/messages",
+    async (ask) => {
+      const input = await readBody(ask.request, replyInput);
+      return json(await replyAsBuyer(ask.mcp, shopper(ask).id, param(ask, "ref"), input));
+    },
+  ],
+  [
+    "POST",
+    "/workspace/disputes/:ref/messages",
+    async (ask) => {
+      const me = shopper(ask);
+      const input = await readBody(ask.request, replyInput);
+      const shop = await requireShop(ask.mcp, me);
+      const parcels = await shopParcels(ask.mcp, me, shop);
+      return json(await replyAsMaker(ask.mcp, shop, parcels, param(ask, "ref"), input));
+    },
   ],
   [
     "POST",
@@ -442,18 +476,18 @@ const ROUTES: readonly Endpoint[] = [
         shopProducts(ask.mcp, shop),
         shopParcels(ask.mcp, me, shop),
       ]);
-      return json({ shop, products, parcels, earnings: earnings(parcels) });
+      const [disputes, returned] = await Promise.all([
+        shopDisputes(ask.mcp, shop.slug, parcels),
+        returnedPieces(ask.mcp, me, parcels),
+      ]);
+      return json({ shop, products, parcels, earnings: earnings(parcels), disputes, returned });
     },
   ],
   [
     "GET",
     "/workspace/pieces/:handle",
     async (ask) => {
-      const { product, variants } = await shopProduct(
-        ask.mcp,
-        shopper(ask),
-        param(ask, "handle"),
-      );
+      const { product, variants } = await shopProduct(ask.mcp, shopper(ask), param(ask, "handle"));
       return json({ product, variants });
     },
   ],

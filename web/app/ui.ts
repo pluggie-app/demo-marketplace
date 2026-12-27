@@ -5,9 +5,11 @@ import { ApiError } from "./state.ts";
 /** Pieces every screen shares: icons, fields, forms, notices, dialogs. */
 
 const ICONS = {
-  heart: '<path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.2 4.3 4.3 0 0 1 19.500 10c0 5.400-7.500 10-7.500 10Z"/>',
+  heart:
+    '<path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.2 4.3 4.3 0 0 1 19.500 10c0 5.400-7.500 10-7.500 10Z"/>',
   bag: '<path d="M5 8.500h14l-1 11.500H6L5 8.500Z"/><path d="M8.500 11V7a3.500 3.500 0 0 1 7 0v4"/>',
-  person: '<circle cx="12" cy="8.500" r="3.800"/><path d="M4.500 20c.8-4 3.800-5.800 7.500-5.800s6.700 1.800 7.500 5.800"/>',
+  person:
+    '<circle cx="12" cy="8.500" r="3.800"/><path d="M4.500 20c.8-4 3.800-5.800 7.500-5.800s6.700 1.800 7.500 5.800"/>',
   search: '<circle cx="10.800" cy="10.800" r="6"/><path d="m15.300 15.300 4.700 4.700"/>',
   home: '<path d="M4 11.500 12 4.500l8 7V20h-5.500v-5h-5v5H4v-8.500Z"/>',
   grid: '<path d="M4.500 4.500h6v6h-6zM13.500 4.500h6v6h-6zM4.500 13.500h6v6h-6zM13.500 13.500h6v6h-6z"/>',
@@ -16,7 +18,8 @@ const ICONS = {
   plus: '<path d="M6 12h12M12 6v12"/>',
   bin: '<path d="M5 7h14M10 7V4.500h4V7M7 7l.8 12.500h8.400L17 7"/>',
   check: '<path d="m5 12.500 4.500 4.500L19 7.500"/>',
-  parcel: '<path d="M4.500 8 12 4.500 19.500 8v8.500L12 20l-7.500-3.500V8Z"/><path d="M4.500 8 12 11.500 19.500 8M12 11.500V20"/>',
+  parcel:
+    '<path d="M4.500 8 12 4.500 19.500 8v8.500L12 20l-7.500-3.500V8Z"/><path d="M4.500 8 12 11.500 19.500 8M12 11.500V20"/>',
 } as const;
 
 export const icon = (name: keyof typeof ICONS): Html =>
@@ -35,14 +38,30 @@ export const optionText = (options: Record<string, string>): string =>
 export const stars = (r: Rating | null): Html | null =>
   r &&
   html`<span class="rating"
-    ><span class="stars" style="--of:${r.average / 5}" role="img" aria-label="${r.average} out of 5"></span>
+    ><span
+      class="stars"
+      style="--of:${r.average / 5}"
+      role="img"
+      aria-label="${r.average} out of 5"
+    ></span>
     ${r.count} ${r.count === 1 ? "review" : "reviews"}</span
   >`;
 
 export const picture = (src: string, alt: string, eager = false): Html =>
-  html`<img src="${src}" alt="${alt}" width="1200" height="1500" ${eager ? "fetchpriority=high" : "loading=lazy"} decoding="async" />`;
+  html`<img
+    src="${src}"
+    alt="${alt}"
+    width="1200"
+    height="1500"
+    ${eager ? "fetchpriority=high" : "loading=lazy"}
+    decoding="async"
+  />`;
 
-export const empty = (title: string, text: string, action?: { href: string; label: string }): Html =>
+export const empty = (
+  title: string,
+  text: string,
+  action?: { href: string; label: string },
+): Html =>
   html`<div class="empty">
     <div class="empty-weave" aria-hidden="true"></div>
     <h2>${title}</h2>
@@ -84,9 +103,18 @@ export function field(o: FieldOptions): Html {
         ? html`<textarea ${attrs} rows="${o.rows}">${o.value ?? ""}</textarea>`
         : html`<input type="${o.type ?? "text"}" value="${o.value ?? ""}" ${attrs} />`
     }
-    <p class="problem" id="${id}-e" data-say="${o.problem ?? `Fill in ${o.label.toLowerCase()}.`}" hidden></p>
+    <p
+      class="problem"
+      id="${id}-e"
+      data-say="${o.problem ?? `Fill in ${o.label.toLowerCase()}.`}"
+      hidden
+    ></p>
   </div>`;
 }
+
+/** The choices of a table of names, for `choose`. */
+export const named = (names: Record<string, string>): { value: string; label: string }[] =>
+  Object.entries(names).map(([value, label]) => ({ value, label }));
 
 export const choose = (
   name: string,
@@ -100,7 +128,9 @@ export const choose = (
     <select id="${id}" name="${name}" required aria-invalid="false" data-error="${id}-e">
       ${options.map(
         (o) =>
-          html`<option value="${o.value}" ${o.value === selected ? "selected" : ""}>${o.label}</option>`,
+          html`<option value="${o.value}" ${o.value === selected ? "selected" : ""}>
+            ${o.label}
+          </option>`,
       )}
     </select>
     <p class="problem" id="${id}-e" data-say="Choose one." hidden></p>

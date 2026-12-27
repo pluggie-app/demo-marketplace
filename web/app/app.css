@@ -1630,8 +1630,8 @@ dialog p {
 }
 .skeleton i {
   aspect-ratio: 4 / 5;
-  background: linear-gradient(100deg, var(--line) 40%, var(--surface) 50%, var(--line) 60%) 0 /
-    300% 100%;
+  background: linear-gradient(100deg, var(--line) 40%, var(--surface) 50%, var(--line) 60%) 0 / 300%
+    100%;
   opacity: 0.6;
   animation: sheen 1.4s linear infinite;
 }
@@ -1808,4 +1808,56 @@ dialog p {
 
 .whole {
   white-space: nowrap;
+}
+
+/* A dispute: the thread the buyer, the maker and the staff share. */
+.talk {
+  display: grid;
+  gap: 0.9rem;
+  margin: 0 0 1.2rem;
+  padding: 0;
+  list-style: none;
+}
+.talk li {
+  max-width: 34rem;
+  padding: 0.7rem 0.9rem;
+  background: var(--surface);
+  border-left: 4px solid var(--edge);
+}
+.talk li[data-side="maker"] {
+  border-color: var(--weld);
+}
+.talk li[data-side="staff"] {
+  border-color: var(--indigo);
+}
+.talk [data-mine] {
+  justify-self: end;
+  background: var(--pale-indigo);
+}
+.talk p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.talk .who span {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.talk [data-mine] .who span {
+  color: var(--ink);
+}
+.dispute {
+  margin-top: 1.2rem;
+  padding-top: 1.1rem;
+  border-top: 2px dashed var(--edge);
+}
+.dispute > header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.3rem 1rem;
+  margin-bottom: 0.8rem;
+}
+.dispute h3 {
+  margin: 0;
 }

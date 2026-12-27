@@ -7,6 +7,7 @@ import { html, must, put } from "./html.ts";
 import * as pages from "./pages.ts";
 import type { Screen, View, Visit } from "./screens.ts";
 import * as shop from "./shop.ts";
+import { dispute, disputes } from "./staff-disputes.ts";
 import * as staff from "./staff.ts";
 import { cartCount, shared } from "./state.ts";
 import { icon, toast, wordsOf } from "./ui.ts";
@@ -38,6 +39,8 @@ const VIEWS: Record<string, View> = {
   staff: staff.orders,
   "staff-orders": staff.orders,
   "staff-order": staff.order,
+  "staff-disputes": disputes,
+  "staff-dispute": dispute,
   workspace: workspace.today,
   parcels: workspace.parcels,
   pieces: workspace.pieces,
@@ -53,11 +56,21 @@ put(
   html`<div class="selvedge" aria-hidden="true"></div>
     <div id="demo-bar"></div>
     <header class="top">
-      <a class="brand" href="/" aria-label="Loomhaven, home"><img src="/favicon.svg" alt="" width="30" height="30" />Loomhaven</a>
-      <nav aria-label="Main"><a href="/shop">Shop</a><a href="/makers">Makers</a><a href="/sell">Sell</a></nav>
+      <a class="brand" href="/" aria-label="Loomhaven, home"
+        ><img src="/favicon.svg" alt="" width="30" height="30" />Loomhaven</a
+      >
+      <nav aria-label="Main">
+        <a href="/shop">Shop</a><a href="/makers">Makers</a><a href="/sell">Sell</a>
+      </nav>
       <form id="search" role="search" action="/shop">
         <label class="sr" for="find">Search the shop</label>
-        <input id="find" name="q" type="search" placeholder="Search mugs, throws, lamps" enterkeyhint="search" />
+        <input
+          id="find"
+          name="q"
+          type="search"
+          placeholder="Search mugs, throws, lamps"
+          enterkeyhint="search"
+        />
         <button aria-label="Search">${icon("search")}</button>
       </form>
       <div class="mine" id="mine"></div>
@@ -66,10 +79,25 @@ put(
     <footer>
       <div class="selvedge" aria-hidden="true"></div>
       <div class="foot">
-        <div><p class="foot-line">Handmade goods, straight from the maker.</p><p class="hint">A demonstration shop. Payments run in test mode.</p></div>
-        <nav aria-label="Shop"><h2>Shop</h2><a href="/shop">Everything</a><a href="/makers">Makers</a><a href="/shipping">Shipping and returns</a><a href="/help">Help</a></nav>
-        <nav aria-label="Loomhaven"><h2>Loomhaven</h2><a href="/about">About</a><a href="/how-it-works">How it works</a><a href="/sell">Sell on Loomhaven</a><a href="/contact">Contact</a></nav>
-        <nav aria-label="Small print"><h2>Small print</h2><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/built-on-pluggie">Built on Pluggie</a></nav>
+        <div>
+          <p class="foot-line">Handmade goods, straight from the maker.</p>
+          <p class="hint">A demonstration shop. Payments run in test mode.</p>
+        </div>
+        <nav aria-label="Shop">
+          <h2>Shop</h2>
+          <a href="/shop">Everything</a><a href="/makers">Makers</a
+          ><a href="/shipping">Shipping and returns</a><a href="/help">Help</a>
+        </nav>
+        <nav aria-label="Loomhaven">
+          <h2>Loomhaven</h2>
+          <a href="/about">About</a><a href="/how-it-works">How it works</a
+          ><a href="/sell">Sell on Loomhaven</a><a href="/contact">Contact</a>
+        </nav>
+        <nav aria-label="Small print">
+          <h2>Small print</h2>
+          <a href="/privacy">Privacy</a><a href="/terms">Terms</a
+          ><a href="/built-on-pluggie">Built on Pluggie</a>
+        </nav>
       </div>
     </footer>
     <nav class="bottom" id="bottom" aria-label="Quick"></nav>
@@ -91,7 +119,9 @@ function drawChrome(): void {
     html`${job && html`<a class="bench" href="/staff">Staff</a>`}${own && html`<a class="bench" href="/workspace">Workspace</a>`}
       <a href="/wishlist" aria-label="Wishlist">${icon("heart")}</a>
       <a href="/cart" aria-label="${cartName}">${bag}</a>
-      <a href="${person}" aria-label="${visitor ? "Your account" : "Sign in"}">${icon("person")}</a>`,
+      <a href="${person}" aria-label="${visitor ? "Your account" : "Sign in"}"
+        >${icon("person")}</a
+      >`,
   );
   put(
     must(app, "#bottom"),
@@ -114,7 +144,12 @@ function drawChrome(): void {
     demo
       ? html`<div class="demo-bar">
           <span>Sample data, test payments</span>
-          <label><span class="you">You are the</span> <select id="part" aria-label="Your part in the demo">${DEMO_PARTS.map((p) => html`<option value="${p}" ${p === part ? "selected" : ""}>${PARTS[p].name}</option>`)}</select></label>
+          <label
+            ><span class="you">You are the</span>
+            <select id="part" aria-label="Your part in the demo">
+              ${DEMO_PARTS.map((p) => html`<option value="${p}" ${p === part ? "selected" : ""}>${PARTS[p].name}</option>`)}
+            </select></label
+          >
           <button type="button" id="leave">Leave</button>
         </div>`
       : html``,
@@ -126,7 +161,9 @@ let turn = 0;
 const scrolls = new Map<string, number>();
 const keyOf = (): string => String(history.state?.key ?? "first");
 
-const skeleton = html`<div class="skeleton" role="status" aria-label="Loading"><i></i><i></i><i></i><i></i></div>`;
+const skeleton = html`<div class="skeleton" role="status" aria-label="Loading">
+  <i></i><i></i><i></i><i></i>
+</div>`;
 
 /** "fresh" is a new page, "same" redraws in place, "back" returns to where the reader was. */
 async function show(how: "fresh" | "same" | "back"): Promise<void> {
@@ -153,11 +190,13 @@ async function show(how: "fresh" | "same" | "back"): Promise<void> {
   if (mine !== turn) return;
   const draw = (): void => {
     const focused = how === "same" ? document.activeElement?.id : undefined;
-    document.title = url.pathname === "/" ? `Loomhaven: ${screen.title}` : `${screen.title} · Loomhaven`;
+    document.title =
+      url.pathname === "/" ? `Loomhaven: ${screen.title}` : `${screen.title} · Loomhaven`;
     // A new element drops the listeners of the screen before it.
     const fresh = document.createElement("div");
     fresh.className = "screen-root";
-    document.body.dataset.area = url.pathname.startsWith("/staff") && shared.me.staff ? "staff" : "shop";
+    document.body.dataset.area =
+      url.pathname.startsWith("/staff") && shared.me.staff ? "staff" : "shop";
     fresh.dataset.route = found?.route.name ?? "missing";
     put(fresh, screen.body);
     main.replaceChildren(fresh);
@@ -199,11 +238,7 @@ function go(to: string, how?: "replace"): void {
   const url = new URL(to, location.origin);
   scrolls.set(keyOf(), scrollY);
   const same = url.pathname === location.pathname;
-  history[how === "replace" ? "replaceState" : "pushState"](
-    { key: crypto.randomUUID() },
-    "",
-    url,
-  );
+  history[how === "replace" ? "replaceState" : "pushState"]({ key: crypto.randomUUID() }, "", url);
   void show(how === "replace" && same ? "same" : "fresh");
 }
 

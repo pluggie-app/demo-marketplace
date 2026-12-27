@@ -4,7 +4,7 @@ import { PARCEL_STATUSES } from "./orders.ts";
 import { VENDOR_STATUSES } from "./catalogue.ts";
 import { REFUND_STATUSES } from "./refunds.ts";
 import { STAFF_ROLES } from "./staff.ts";
-import { DISPUTE_STATUSES } from "./disputes.ts";
+import { DISPUTE_STATUSES } from "./dispute-list.ts";
 
 /** The collections and fields the shop writes to. pluggie.yaml holds the same for a new environment. */
 
@@ -207,10 +207,7 @@ export const ADDED_FIELDS: readonly { name: string; displayName: string; addFiel
   {
     name: "parcels",
     displayName: "Parcels",
-    addFields: [
-      cents("refunded", "Refunded in cents"),
-      time("cancelled_at", "Cancelled at (ms)"),
-    ],
+    addFields: [cents("refunded", "Refunded in cents"), time("cancelled_at", "Cancelled at (ms)")],
   },
   {
     name: "carts",

@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { logOp } from "./audit.ts";
+import { OUTCOMES, PROBLEMS, type DisputeRow } from "./dispute-list.ts";
+import { disputesOfOrder } from "./disputes.ts";
 import type { Mcp } from "./mcp.ts";
 import { orderSchema, parcelSchema, toOrder, toParcel, type Order, type Parcel } from "./orders.ts";
 import {
@@ -10,14 +12,7 @@ import {
   waitingRefunds,
   type Refund,
 } from "./refunds.ts";
-import {
-  allow,
-  can,
-  inScope,
-  scopeFilter,
-  STAFF_ROLES,
-  type Staff,
-} from "./staff.ts";
+import { allow, can, inScope, scopeFilter, STAFF_ROLES, type Staff } from "./staff.ts";
 import { anything, find } from "./store.ts";
 
 /** The staff's view of every order: the list, one order's file, and notes only staff can read. */
@@ -80,7 +75,10 @@ export async function scopedOrders(mcp: Mcp, staff: Staff): Promise<Order[]> {
 
 export async function deskOrders(mcp: Mcp, staff: Staff, now = Date.now()): Promise<DeskRow[]> {
   allow(staff, "orders.read");
-  const [orders, waiting] = await Promise.all([scopedOrders(mcp, staff), waitingRefunds(mcp, staff)]);
+  const [orders, waiting] = await Promise.all([
+    scopedOrders(mcp, staff),
+    waitingRefunds(mcp, staff),
+  ]);
   return orders.map((o) =>
     toRow(
       o,
@@ -117,12 +115,14 @@ export interface OrderFile {
     left: Record<string, number>;
   };
   refunds: Refund[];
+  disputes: DisputeRow[];
   notes: Note[];
   timeline: Moment[];
   may: {
     cancel: boolean;
     refund: boolean;
     decide: boolean;
+    dispute: boolean;
     /** Cancelling gives back more than this role may give back alone. */
     cancelWaits: boolean;
   };
@@ -136,7 +136,8 @@ export async function orderFile(
 ): Promise<OrderFile> {
   allow(staff, "orders.read");
   const { row, order } = await loadOrder(mcp, staff, number);
-  const [refunds, notes, own] = await Promise.all([
+  const [disputes, refunds, notes, own] = await Promise.all([
+    disputesOfOrder(mcp, staff, order),
     refundsOf(mcp, number),
     find(mcp, "order_notes", noteSchema, [{ field: "number", op: "eq", value: number }]),
     find(mcp, "orders", orderSchema, [{ field: "customer", op: "eq", value: order.customer }]),
@@ -165,8 +166,11 @@ export async function orderFile(
       left,
     },
     refunds,
-    notes: notes.sort((a, b) => b.at - a.at).map(({ author, role, text, at }) => ({ author, role, text, at })),
-    timeline: timeline(order, refunds, nameOf, now),
+    disputes,
+    notes: notes
+      .sort((a, b) => b.at - a.at)
+      .map(({ author, role, text, at }) => ({ author, role, text, at })),
+    timeline: timeline(order, refunds, disputes, nameOf, now),
     may: {
       cancel:
         can(staff.role, "orders.cancel") &&
@@ -174,6 +178,7 @@ export async function orderFile(
         order.parcels.every((p) => p.status === "packing"),
       refund: can(staff.role, "orders.refund") && rest > 0 && order.status !== "placed",
       decide: can(staff.role, "refunds.decide"),
+      dispute: can(staff.role, "disputes.work") && order.status !== "placed" && rest > 0,
       cancelWaits: needsManager(staff, order, rest),
     },
   };
@@ -182,6 +187,7 @@ export async function orderFile(
 function timeline(
   order: Order,
   refunds: readonly Refund[],
+  disputes: readonly DisputeRow[],
   nameOf: (slug: string) => string,
   now: number,
 ): Moment[] {
@@ -195,15 +201,21 @@ function timeline(
     const who = nameOf(p.vendor);
     if (isLate(p, now))
       add(p.placedAt + PACKING_TIME, `${who} is late`, "Not sent within three days", "bad");
-    add(
-      p.shippedAt,
-      `${who} sent a parcel`,
-      [p.carrier, p.tracking].filter(Boolean).join(" · "),
-    );
+    add(p.shippedAt, `${who} sent a parcel`, [p.carrier, p.tracking].filter(Boolean).join(" · "));
     add(p.deliveredAt, `Parcel from ${who} arrived`, "", "good");
   }
+  for (const d of disputes) {
+    add(
+      d.openedAt,
+      `Dispute ${d.ref} opened`,
+      `${d.maker}: ${PROBLEMS[d.problem].toLowerCase()}`,
+      "bad",
+    );
+    if (d.outcome) add(d.closedAt, `Dispute ${d.ref} closed`, OUTCOMES[d.outcome]);
+  }
   for (const r of refunds) {
-    if (r.status === "waiting" || r.decidedBy) add(r.askedAt, `${r.askedBy} asked for a refund`, r.reason);
+    if (r.status === "waiting" || r.decidedBy)
+      add(r.askedAt, `${r.askedBy} asked for a refund`, r.reason);
     if (r.status === "declined") add(r.doneAt, `${r.decidedBy} declined the refund`, "", "bad");
     if (r.status === "done")
       add(
@@ -217,7 +229,11 @@ function timeline(
 }
 
 export const noteInput = z.object({
-  text: z.string().trim().min(1, "Write a note first").max(2000, "Keep a note under 2000 characters"),
+  text: z
+    .string()
+    .trim()
+    .min(1, "Write a note first")
+    .max(2000, "Keep a note under 2000 characters"),
 });
 
 export async function addNote(
@@ -241,7 +257,12 @@ export async function addNote(
         },
         logOp(
           staff,
-          { action: "order.note", subject: number, customer: order.customer, after: { note: input.text } },
+          {
+            action: "order.note",
+            subject: number,
+            customer: order.customer,
+            after: { note: input.text },
+          },
           now,
         ),
       ],
@@ -250,4 +271,3 @@ export async function addNote(
   );
   return note;
 }
-

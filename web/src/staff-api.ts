@@ -1,4 +1,16 @@
-import { addNote, deskOrders, noteInput, orderFile } from "../../src/desk.ts";
+import { addNote, deskOrders, noteInput, orderFile, scopedOrders } from "../../src/desk.ts";
+import {
+  disputeFile,
+  disputeQueue,
+  endDispute,
+  openDispute,
+  openInput,
+  outcomeInput,
+  ownDispute,
+  ownerInput,
+  staffMessageInput,
+  writeAsStaff,
+} from "../../src/disputes.ts";
 import {
   cancelInput,
   cancelOrder,
@@ -7,7 +19,7 @@ import {
   refund,
   refundInput,
 } from "../../src/refunds.ts";
-import { requireStaff, type Staff } from "../../src/staff.ts";
+import { allow, requireStaff, type Staff } from "../../src/staff.ts";
 import { param, type Ask, type Endpoint } from "./ask.ts";
 import { json, readBody } from "./http.ts";
 
@@ -23,6 +35,9 @@ const staffOnly = (method: string, path: string, handler: StaffHandler): Endpoin
 /** Every change answers with the order as it is now, so the page never guesses. */
 const file = async (ask: Ask, staff: Staff): Promise<Response> =>
   json(await orderFile(ask.mcp, staff, param(ask, "number")));
+
+const disputeNow = async (ask: Ask, staff: Staff): Promise<Response> =>
+  json(await disputeFile(ask.mcp, staff, param(ask, "ref")));
 
 export const STAFF_ROUTES: readonly Endpoint[] = [
   staffOnly("GET", "/orders", async (ask, staff) =>
@@ -47,5 +62,29 @@ export const STAFF_ROUTES: readonly Endpoint[] = [
     const input = await readBody(ask.request, decisionInput);
     await decideRefund(ask.mcp, staff, param(ask, "number"), param(ask, "id"), input);
     return file(ask, staff);
+  }),
+  staffOnly("POST", "/orders/:number/disputes", async (ask, staff) => {
+    const input = await readBody(ask.request, openInput);
+    return json({ ref: await openDispute(ask.mcp, staff, param(ask, "number"), input) });
+  }),
+  staffOnly("GET", "/disputes", async (ask, staff) => {
+    allow(staff, "disputes.read");
+    return json({
+      disputes: await disputeQueue(ask.mcp, staff, scopedOrders(ask.mcp, staff)),
+    });
+  }),
+  staffOnly("GET", "/disputes/:ref", disputeNow),
+  staffOnly("POST", "/disputes/:ref/messages", async (ask, staff) => {
+    const input = await readBody(ask.request, staffMessageInput);
+    await writeAsStaff(ask.mcp, staff, param(ask, "ref"), input);
+    return disputeNow(ask, staff);
+  }),
+  staffOnly("POST", "/disputes/:ref/owner", async (ask, staff) => {
+    await ownDispute(ask.mcp, staff, param(ask, "ref"), await readBody(ask.request, ownerInput));
+    return disputeNow(ask, staff);
+  }),
+  staffOnly("POST", "/disputes/:ref/outcome", async (ask, staff) => {
+    await endDispute(ask.mcp, staff, param(ask, "ref"), await readBody(ask.request, outcomeInput));
+    return disputeNow(ask, staff);
   }),
 ];
