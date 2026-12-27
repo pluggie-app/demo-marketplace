@@ -2,6 +2,7 @@ import { z } from "zod";
 import { artOf } from "./art.ts";
 import { listVendors, stockOf, unitPrices } from "./catalogue.ts";
 import { ADDED_FIELDS, defineCollection, NEW_COLLECTIONS } from "./collections.ts";
+import { startDemo } from "./demo.ts";
 import { isConflict, McpError, type Mcp } from "./mcp.ts";
 import {
   BRAND,
@@ -17,7 +18,7 @@ import {
 } from "./model.ts";
 import { PAGES } from "./pages.ts";
 import { anything, find, findOne, update } from "./store.ts";
-import { isOldVisit } from "./visitor.ts";
+import { isOldVisit, newDemoId } from "./visitor.ts";
 
 /** The shop's own data, written in small steps that are safe to repeat. */
 
@@ -25,16 +26,22 @@ const loose = z.object({}).loose();
 
 async function collections(mcp: Mcp): Promise<string> {
   const done: string[] = [];
-  for (const c of [...NEW_COLLECTIONS, ...ADDED_FIELDS]) {
-    try {
-      await defineCollection(mcp, c);
-      done.push(c.name);
-    } catch (err) {
-      const again = "addFields" in c && isConflict(err);
-      if (!again) throw err;
-      done.push(`${c.name} (already there)`);
-    }
+  for (const c of NEW_COLLECTIONS) {
+    await defineCollection(mcp, c);
+    done.push(c.name);
   }
+  // One field per call: a field that is there already refuses the whole call.
+  for (const { addFields, ...c } of ADDED_FIELDS)
+    for (const field of addFields) {
+      const name = `${c.name}.${field.name}`;
+      try {
+        await defineCollection(mcp, { ...c, addFields: [field] });
+        done.push(`${name} (added)`);
+      } catch (err) {
+        if (!isConflict(err)) throw err;
+        done.push(name);
+      }
+    }
   return done.join(", ");
 }
 
@@ -353,6 +360,12 @@ async function invented(mcp: Mcp): Promise<string> {
   return `${await erase(mcp, "reviews", rows.slice(0, BATCH))} erased`;
 }
 
+/** Starts one demo visit, so a refusal shows its real reason here; `tidy` erases the rows a day later. */
+async function tryDemo(mcp: Mcp): Promise<string> {
+  await startDemo(mcp, newDemoId());
+  return "a demo visit starts";
+}
+
 export const STEPS = {
   collections,
   vendors,
@@ -362,6 +375,7 @@ export const STEPS = {
   templates,
   invented,
   tidy: (mcp: Mcp) => tidy(mcp),
+  demo: tryDemo,
 } as const;
 export type Step = keyof typeof STEPS;
 export const isStep = (name: string): name is Step => Object.hasOwn(STEPS, name);

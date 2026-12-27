@@ -74,7 +74,22 @@ export const ADDED_FIELDS: readonly { name: string; displayName: string; addFiel
       { name: "status", type: "enum", label: "Status", options: VENDOR_STATUSES },
     ],
   },
-  { name: "orders", displayName: "Orders", addFields: [time("placed_at", "Placed at (ms)")] },
+  {
+    name: "orders",
+    displayName: "Orders",
+    addFields: [
+      { name: "shipping", type: "number", label: "Shipping in cents" },
+      { name: "ship_to", type: "json", label: "Ship to" },
+      text("reservation", "Stock reservation"),
+      text("payment_id", "Payment"),
+      time("placed_at", "Placed at (ms)"),
+    ],
+  },
+  {
+    name: "carts",
+    displayName: "Carts",
+    addFields: [time("reminded_at", "Reminded at (ms)"), time("saved_at", "Saved at (ms)")],
+  },
 ];
 
 export async function defineCollection(
