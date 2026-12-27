@@ -23,5 +23,5 @@ Found while building Loomhaven. Each line says what the shop does instead.
 
 - **`pluggie.yaml` covers content only.** Services, products, templates, events and jobs are created by `npm run up`.
 - **A job's webhook has no secret header of its own type.** The shop's jobs send their key as a plain header value.
-- **The plan wants to drop internal collections** (`pluggie_form_versions`, `pluggie_form_submissions`) unless the file mirrors the live export, so `pluggie.yaml` is that export.
+- **An older server wants to drop its own form collections** (`pluggie_form_versions`, `pluggie_form_submissions`), which `pluggie.yaml` leaves out. It refuses the file with `E_CONFIRM_REQUIRED`. Never confirm it there: that deletes the stored messages.
 - **Payments offers only the test processor here,** which is what a demo should use.
