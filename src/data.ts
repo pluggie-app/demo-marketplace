@@ -405,6 +405,7 @@ export const STEPS = {
   invented,
   tidy: (mcp: Mcp) => tidy(mcp),
   demo: tryDemo,
+  tables: (mcp: Mcp) => mcp.call("list_collections", {}, z.unknown()),
 } as const;
 export type Step = keyof typeof STEPS;
 export const isStep = (name: string): name is Step => Object.hasOwn(STEPS, name);
