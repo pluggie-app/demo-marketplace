@@ -171,7 +171,7 @@ describe("the demo", () => {
     await tidy(mcp, Date.now());
     expect(pluggie.prices.get(v.code)).toBe(v.price);
     expect(pluggie.free(v.code)).toBe(v.available);
-    expect(pluggie.rows("orders")).toHaveLength(2);
+    expect(pluggie.rows("orders")).toHaveLength(6);
     await tidy(mcp, Date.now() + 2 * DAY);
     expect(pluggie.rows("orders")).toEqual([]);
     expect(pluggie.rows("parcels")).toEqual([]);

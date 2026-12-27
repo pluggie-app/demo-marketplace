@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { productOf, productVariants, quote } from "../../src/catalogue.ts";
 import { eraseOwned } from "../../src/data.ts";
-import { DEMO_NAME, startDemo } from "../../src/demo.ts";
+import { DEMO_NAME, startDemo, startStaffDemo } from "../../src/demo.ts";
 import { ShopError } from "../../src/errors.ts";
-import { signInInput, signUpInput, type Account, type Identity } from "../../src/identity.ts";
+import { signInInput, signUpInput, type Account } from "../../src/identity.ts";
 import {
   addProduct,
   earnings,
@@ -31,6 +31,14 @@ import { confirmArrival, getOrder, listOrders, placeOrder } from "../../src/orde
 import { addReview, ratingSummary, reviewInput, visibleTo } from "../../src/reviews.ts";
 import { SESSION_SECONDS, signSession } from "../../src/session.ts";
 import {
+  ALL_PERMISSIONS,
+  can,
+  demoRole,
+  ROLE_NAMES,
+  staffOf,
+  SUPPORT_REFUND_LIMIT,
+} from "../../src/staff.ts";
+import {
   addAddress,
   addToCart,
   adopt,
@@ -45,34 +53,17 @@ import {
   shipToSchema,
   type Line,
 } from "../../src/shopper.ts";
-import { isDemo, newDemoId, newGuestId, type Visitor } from "../../src/visitor.ts";
+import { DEMO_PARTS, isDemo, newDemoId, newGuestId, type Visitor } from "../../src/visitor.ts";
 import { matchPath } from "../shared/routes.ts";
+import { param, type Ask, type Endpoint } from "./ask.ts";
 import { json, readBody, setCookie } from "./http.ts";
-import type { Inbox } from "./pluggie/inbox.ts";
-import { contentPage, publicData, type WaitUntil } from "./public-data.ts";
+import { contentPage, publicData } from "./public-data.ts";
+import { STAFF_ROUTES } from "./staff-api.ts";
 
 /** The browser's API. Every handler starts from the visitor the signed cookie names. */
 
 export const SESSION_COOKIE = "lh_session";
 export const REFRESH_COOKIE = "lh_refresh";
-
-export interface Services {
-  mcp: Mcp;
-  identity: Identity;
-  inbox(userId: string): Inbox;
-  sendContact(answers: { name: string; email: string; message: string }): Promise<void>;
-  sessionSecret: string;
-  secureCookies: boolean;
-  waitUntil: WaitUntil;
-}
-
-export interface Ask extends Services {
-  request: Request;
-  visitor: Visitor | null;
-  refreshToken: string | undefined;
-  params: Record<string, string>;
-}
-type Handler = (ask: Ask) => Promise<Response>;
 
 const cookie = (ask: Ask, name: string, value: string, seconds: number): string =>
   setCookie(name, value, seconds, ask.secureCookies);
@@ -83,22 +74,26 @@ async function sessionCookie(ask: Ask, visitor: Omit<Visitor, "exp">): Promise<s
   return cookie(ask, SESSION_COOKIE, value, SESSION_SECONDS);
 }
 
-const param = (ask: Ask, name: string): string => {
-  const value = ask.params[name];
-  if (value === undefined) throw new Error(`route has no :${name}`);
-  return value;
-};
-
 /** Somebody with an account, or a demo visitor. */
 function shopper(ask: Ask): Visitor {
   if (!ask.visitor || ask.visitor.kind === "guest")
     throw new ShopError("sign_in", "Sign in to continue.");
+  refuseStaff(ask.visitor);
   return ask.visitor;
+}
+
+/** The sample staff only work here: they have no cart, orders or workshop. */
+function refuseStaff(visitor: Visitor): void {
+  if (demoRole(visitor.kind))
+    throw new ShopError("forbidden", "You are here as staff. Switch to the demo shopper or maker.");
 }
 
 /** The visitor, or a new guest whose cart lives under an id of their own. */
 async function anyone(ask: Ask): Promise<{ id: string; cookies: string[] }> {
-  if (ask.visitor) return { id: ask.visitor.id, cookies: [] };
+  if (ask.visitor) {
+    refuseStaff(ask.visitor);
+    return { id: ask.visitor.id, cookies: [] };
+  }
   const id = newGuestId();
   return { id, cookies: [await sessionCookie(ask, { id, kind: "guest", name: "", email: "" })] };
 }
@@ -113,11 +108,12 @@ async function priced(ask: Ask, lines: readonly Line[]) {
 }
 
 async function describe(mcp: Mcp, visitor: Visitor | null) {
-  if (!visitor) return { visitor: null, cart: [], wishes: [], shop: null };
-  const [cart, wishes, shop] = await Promise.all([
+  if (!visitor) return { visitor: null, cart: [], wishes: [], shop: null, staff: null };
+  const [cart, wishes, shop, staff] = await Promise.all([
     getCart(mcp, visitor.id),
     getWishlist(mcp, visitor.id),
     shopOf(mcp, visitor),
+    staffOf(mcp, visitor),
   ]);
   return {
     visitor:
@@ -127,6 +123,13 @@ async function describe(mcp: Mcp, visitor: Visitor | null) {
     cart,
     wishes,
     shop: shop && { slug: shop.slug, name: shop.name, status: shop.status },
+    staff: staff && {
+      name: staff.name,
+      role: staff.role,
+      roleName: ROLE_NAMES[staff.role],
+      may: ALL_PERMISSIONS.filter((p) => can(staff.role, p)),
+      refundLimit: staff.role === "support" ? SUPPORT_REFUND_LIMIT : null,
+    },
   };
 }
 
@@ -159,7 +162,8 @@ const contactInput = z.object({
   message: z.string().trim().min(1, "Write a message").max(2000),
 });
 
-const ROUTES: readonly [method: string, path: string, handler: Handler][] = [
+const ROUTES: readonly Endpoint[] = [
+  ...STAFF_ROUTES,
   ["GET", "/me", async (ask) => json(await describe(ask.mcp, ask.visitor))],
 
   [
@@ -279,7 +283,7 @@ const ROUTES: readonly [method: string, path: string, handler: Handler][] = [
     "POST",
     "/demo",
     async (ask) => {
-      const { as } = await readBody(ask.request, z.object({ as: z.enum(["shopper", "maker"]) }));
+      const { as } = await readBody(ask.request, z.object({ as: z.enum(DEMO_PARTS) }));
       if (ask.visitor?.kind === "user")
         throw new ShopError("conflict", "Sign out first, then try the demo.");
       const again = ask.visitor && isDemo(ask.visitor.id) ? ask.visitor.id : null;
@@ -288,12 +292,15 @@ const ROUTES: readonly [method: string, path: string, handler: Handler][] = [
         await startDemo(ask.mcp, id);
         if (ask.visitor) await adopt(ask.mcp, ask.visitor.id, id);
       }
-      const visitor = {
-        id,
-        kind: as === "maker" ? ("demo-maker" as const) : ("demo-shopper" as const),
-        name: as === "maker" ? "Sample maker" : DEMO_NAME,
-        email: "",
-      };
+      const kind = `demo-${as}` as const;
+      const role = demoRole(kind);
+      if (role) await startStaffDemo(ask.mcp, id);
+      const name = role
+        ? `Sample ${ROLE_NAMES[role].toLowerCase()}`
+        : as === "maker"
+          ? "Sample maker"
+          : DEMO_NAME;
+      const visitor = { id, kind, name, email: "" };
       return json(await describe(ask.mcp, { ...visitor, exp: 0 }), 200, [
         await sessionCookie(ask, visitor),
       ]);

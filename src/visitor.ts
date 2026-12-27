@@ -1,8 +1,15 @@
 import { z } from "zod";
+import { DEMO_PARTS } from "./parts.ts";
+
+export { DEMO_PARTS };
 
 /** Who is visiting. The server makes every id; nothing a visitor types becomes one. */
 
-export const VISITOR_KINDS = ["guest", "user", "demo-shopper", "demo-maker"] as const;
+export const VISITOR_KINDS = [
+  "guest",
+  "user",
+  ...DEMO_PARTS.map((part) => `demo-${part}` as const),
+] as const;
 export const visitorSchema = z.object({
   id: z.string().min(1),
   kind: z.enum(VISITOR_KINDS),
@@ -25,10 +32,14 @@ export const newDemoId = (now = Date.now()): string => idFrom(DEMO, now);
 export const newGuestId = (now = Date.now()): string => idFrom(GUEST, now);
 const DAY = 24 * 3_600_000;
 
+/** When the visit began, read from its id. */
+export const startedAt = (id: string): number =>
+  parseInt(/^[a-z]+_([0-9a-z]+)_/.exec(id)?.[1] ?? "0", 36);
+
 /** A demo visit is kept for a day; a guest's cart outlives the seven days of their cookie by one. */
+const keptSince = (id: string, now: number): number => now - (isDemo(id) ? 1 : 8) * DAY;
 export function isOldVisit(id: string, now: number): boolean {
   if (!isDemo(id) && !isGuest(id)) return false;
-  const started = parseInt(/^[a-z]+_([0-9a-z]+)_/.exec(id)?.[1] ?? "0", 36);
-  return started < now - (isDemo(id) ? 1 : 8) * DAY;
+  return startedAt(id) < keptSince(id, now);
 }
 export const isMakerDemo = (v: Visitor): boolean => v.kind === "demo-maker";

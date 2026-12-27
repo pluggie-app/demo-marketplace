@@ -357,6 +357,20 @@ export const TEMPLATES: readonly TemplateSeed[] = [
     body: "A parcel left the workshop today.",
   },
   {
+    key: "order-refunded",
+    subject: "A refund for your Loomhaven order {{number}}",
+    text: "Hello {{name}}. We refunded {{total}} for order {{number}}. It goes back to the card you paid with.",
+    title: "Refund for order {{number}}",
+    body: "{{total}} goes back to the card you paid with.",
+  },
+  {
+    key: "order-cancelled",
+    subject: "Your Loomhaven order {{number}} is cancelled",
+    text: "Hello {{name}}. Order {{number}} was cancelled before it left the workshop, and we refunded {{total}}.",
+    title: "Order {{number}} cancelled",
+    body: "It had not left the workshop. {{total}} goes back to the card you paid with.",
+  },
+  {
     key: "cart-reminder",
     subject: "Your Loomhaven cart is waiting",
     text: "Hi {{name}}, you left something in your cart. The pieces are still there.",

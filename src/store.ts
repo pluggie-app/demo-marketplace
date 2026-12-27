@@ -15,9 +15,10 @@ export type Row<T> = T & { id: string };
 
 export interface Where {
   field: string;
-  op: "eq" | "lt" | "startsWith" | "in";
-  value: string | number | string[];
+  op: "eq" | "lt" | "lte" | "startsWith" | "in" | "exists";
+  value: string | number | boolean | string[];
 }
+export type Filter = Where | { not: Filter } | { any: Filter[] };
 
 const PAGE = 200;
 
@@ -26,8 +27,9 @@ export async function find<S extends z.ZodType<object>>(
   mcp: Mcp,
   collection: string,
   schema: S,
-  where: readonly Where[] = [],
+  where: readonly Filter[] = [],
   limit = 1000,
+  orderBy?: { field: string; dir: "asc" | "desc" },
 ): Promise<Row<z.infer<S>>[]> {
   const out: Row<z.infer<S>>[] = [];
   let cursor: string | undefined;
@@ -39,6 +41,7 @@ export async function find<S extends z.ZodType<object>>(
         where,
         limit: Math.min(PAGE, limit - out.length),
         ...(cursor ? { cursor } : {}),
+        ...(orderBy ? { orderBy } : {}),
       },
       entriesSchema,
     );

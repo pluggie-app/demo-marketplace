@@ -1,3 +1,4 @@
+import { isPart, PARTS, type Part } from "../../src/parts.ts";
 import { DEMO_SHOP, formatMoney } from "../../src/model.ts";
 import type { Order, Parcel } from "../../src/orders.ts";
 import type { Address } from "../../src/shopper.ts";
@@ -94,13 +95,19 @@ export const signUp: View = async (visit) => ({
   },
 });
 
+const STAFF_DOORS = [
+  ["support", "Finds orders, writes notes, refunds small amounts"],
+  ["manager", "Approves large refunds and cancels orders"],
+  ["finance", "Follows the money and refunds any amount"],
+] as const;
+
 export const demo: View = async (visit) => {
   const me = await shared.loadMe();
   const signedIn = me.visitor?.kind === "user";
   return {
     title: "Try the demo",
     body: html`<header class="page-head tall">
-        <h1>Try both sides of the counter</h1>
+        <h1>Try every side of the counter</h1>
         <p>
           One press opens an account of your own with sample orders in it. Nobody else sees it, and
           it is erased within about a day.
@@ -126,15 +133,28 @@ export const demo: View = async (visit) => {
           </ul>
           <button class="button" data-as="maker" ${signedIn ? "disabled" : ""}>Enter as a maker</button>
         </section>
+        <section class="staff-door">
+          <div>
+            <h2>As Loomhaven staff</h2>
+            <p>The back office behind every shop. Each role sees and does only what its job needs.</p>
+          </div>
+          <ul class="roles">
+            ${STAFF_DOORS.map(
+              ([part, job]) =>
+                html`<li><button class="button" data-as="${part}" ${signedIn ? "disabled" : ""}>${PARTS[part].name}</button><span>${job}</span></li>`,
+            )}
+          </ul>
+        </section>
       </div>
-      <p class="hint">Order from Kiln &amp; Kin as a shopper, then switch to the maker: your order is there to pack.</p>`,
+      <p class="hint">It is one visit: order as a shopper, refund it as staff, then look at the order as the shopper and as the maker. The yellow bar switches between them.</p>`,
     mount(main) {
       for (const b of main.querySelectorAll<HTMLButtonElement>("[data-as]"))
         b.addEventListener("click", () => {
-          const as = b.dataset.as === "maker" ? "maker" : "shopper";
+          const as = b.dataset.as;
+          if (!isPart(as)) return;
           b.setAttribute("aria-busy", "true");
           enterDemo(as)
-            .then(() => visit.go(nextOf(visit, as === "maker" ? "/workspace" : "/account")))
+            .then(() => visit.go(nextOf(visit, PARTS[as].start)))
             .catch((err: unknown) => toast(wordsOf(err)))
             .finally(() => b.removeAttribute("aria-busy"));
         });
@@ -142,14 +162,14 @@ export const demo: View = async (visit) => {
   };
 };
 
-export async function enterDemo(as: "shopper" | "maker"): Promise<void> {
+export async function enterDemo(as: Part): Promise<void> {
   shared.set(await send<Me>("POST", "/demo", { as }));
   shared.forgetCatalogue();
 }
 
 export async function leave(): Promise<void> {
   await send("POST", "/sign-out", {});
-  shared.set({ visitor: null, cart: [], wishes: [], shop: null });
+  shared.set({ visitor: null, cart: [], wishes: [], shop: null, staff: null });
   shared.forgetCatalogue();
 }
 
@@ -239,9 +259,10 @@ function parcelView(p: Parcel, number: string, reviewed: readonly string[]): Htm
     </header>
     <ol class="track">
       ${step(true, "Paid", p.placedAt)}
-      ${step(p.status !== "packing", "Sent", p.shippedAt)}
+      ${step(["shipped", "delivered"].includes(p.status), "Sent", p.shippedAt)}
       ${step(p.status === "delivered", "Arrived", p.deliveredAt)}
     </ol>
+    ${p.refunded > 0 && html`<p class="note">${formatMoney(p.refunded)} of this parcel went back to your card.</p>`}
     ${p.carrier && html`<p class="by">${p.carrier}${p.tracking && ` · ${p.tracking}`}</p>`}
     <ul class="lines">
       ${p.lines.map(
@@ -309,6 +330,7 @@ export const order: View = async (visit) => {
         <h1>${thanks ? "Thank you. The makers have your order." : html`Order <span class="whole">${o.number}</span>`}</h1>
         <p>
           ${thanks ? `Order ${o.number}. ` : `Placed ${day(o.placedAt)}. `}
+          ${o.status === "cancelled" && o.refunded > 0 && `Loomhaven cancelled it and sent ${formatMoney(o.refunded)} back to your card. `}
           ${o.parcels.length > 1 ? `It comes in ${o.parcels.length} parcels, one from each maker.` : ""}
         </p>
         ${demoLink && html`<button class="button plain" id="as-maker">See this order as the maker</button>`}
@@ -316,13 +338,14 @@ export const order: View = async (visit) => {
       <div class="split">
         <div class="stack">
           ${o.parcels.map((p) => parcelView(p, o.number, o.reviewed))}
-          ${o.parcels.length === 0 && html`<p class="note">${o.status === "cancelled" ? "This order was cancelled. Nothing was charged." : "This order has not been paid."}</p>`}
+          ${o.parcels.length === 0 && html`<p class="note">${o.status === "cancelled" ? o.refunded > 0 ? "This order was cancelled and refunded." : "This order was cancelled. Nothing was charged." : "This order has not been paid."}</p>`}
         </div>
         <aside class="summary">
           <dl class="sums">
             <div><dt>Pieces</dt><dd>${formatMoney(o.total - o.shipping)}</dd></div>
             <div><dt>Shipping</dt><dd>${formatMoney(o.shipping)}</dd></div>
             <div class="total"><dt>Total</dt><dd>${formatMoney(o.total)}</dd></div>
+            ${o.refunded > 0 && html`<div><dt>Refunded to your card</dt><dd>−${formatMoney(o.refunded)}</dd></div>`}
           </dl>
           ${o.shipTo && html`<h2>Going to</h2><p>${o.shipTo.name}<br />${o.shipTo.address}<br />${o.shipTo.city} ${o.shipTo.postcode}</p>`}
           <p class="hint">Paid with a test card. <a href="/help">Get help</a></p>

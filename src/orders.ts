@@ -12,7 +12,8 @@ import { isDemo } from "./visitor.ts";
 
 export const ORDER_STATUSES = ["placed", "paid", "shipped", "delivered", "cancelled"] as const;
 export const PARCEL_STATUSES = ["packing", "shipped", "delivered"] as const;
-export type ParcelStatus = (typeof PARCEL_STATUSES)[number];
+/** A cancelled parcel keeps the stored status it had; `cancelled_at` says it will not be sent. */
+export type ParcelStatus = (typeof PARCEL_STATUSES)[number] | "cancelled";
 
 const orderLineSchema = lineSchema.extend({
   title: z.string(),
@@ -37,6 +38,8 @@ export const orderSchema = z.object({
   ship_to: shipToSchema.nullish(),
   payment_id: z.string().nullish(),
   placed_at: z.number().nullish(),
+  refunded: z.number().nullish(),
+  cancelled_at: z.number().nullish(),
 });
 
 export const parcelSchema = z.object({
@@ -52,6 +55,8 @@ export const parcelSchema = z.object({
   placed_at: z.number(),
   shipped_at: z.number().nullish(),
   delivered_at: z.number().nullish(),
+  refunded: z.number().nullish(),
+  cancelled_at: z.number().nullish(),
 });
 
 export interface Parcel {
@@ -68,6 +73,9 @@ export interface Parcel {
   placedAt: number;
   shippedAt: number | null;
   deliveredAt: number | null;
+  cancelledAt: number | null;
+  /** What the buyer got back for this parcel. */
+  refunded: number;
 }
 
 export interface Order {
@@ -82,10 +90,13 @@ export interface Order {
   currency: string;
   shipTo: ShipTo | null;
   placedAt: number;
+  cancelledAt: number | null;
+  /** Given back so far, for pieces and shipping. */
+  refunded: number;
   parcels: Parcel[];
 }
 
-type OrderRow = z.infer<typeof orderSchema> & { id: string };
+export type OrderRow = z.infer<typeof orderSchema> & { id: string };
 type ParcelRow = z.infer<typeof parcelSchema> & { id: string };
 
 export function toParcel(r: ParcelRow): Parcel {
@@ -94,7 +105,7 @@ export function toParcel(r: ParcelRow): Parcel {
     number: r.number,
     vendor: r.vendor,
     customer: r.customer,
-    status: r.status,
+    status: r.cancelled_at ? "cancelled" : r.status,
     lines: r.lines,
     subtotal: r.subtotal,
     shipTo: r.ship_to,
@@ -103,27 +114,32 @@ export function toParcel(r: ParcelRow): Parcel {
     placedAt: r.placed_at,
     shippedAt: r.shipped_at ?? null,
     deliveredAt: r.delivered_at ?? null,
+    cancelledAt: r.cancelled_at ?? null,
+    refunded: r.refunded ?? 0,
   };
 }
 
-function toOrder(r: OrderRow, parcels: Parcel[]): Order {
+export function toOrder(r: OrderRow, parcels: Parcel[]): Order {
   return {
     id: r.id,
     number: r.number,
     customer: r.customer,
-    status: r.status === "paid" ? progress(parcels) : r.status,
+    status: r.cancelled_at ? "cancelled" : r.status === "paid" ? progress(parcels) : r.status,
     lines: r.lines,
     total: r.total,
     shipping: r.shipping ?? 0,
     currency: r.currency,
     shipTo: r.ship_to ?? null,
     placedAt: r.placed_at ?? 0,
+    cancelledAt: r.cancelled_at ?? null,
+    refunded: r.refunded ?? 0,
     parcels,
   };
 }
 
-/** A paid order is as far along as its slowest parcel. */
-function progress(parcels: readonly Parcel[]): "paid" | "shipped" | "delivered" {
+/** A paid order is as far along as the slowest parcel that is still coming. */
+function progress(all: readonly Parcel[]): "paid" | "shipped" | "delivered" {
+  const parcels = all.filter((p) => p.status !== "cancelled");
   if (parcels.length === 0 || parcels.some((p) => p.status === "packing")) return "paid";
   return parcels.every((p) => p.status === "delivered") ? "delivered" : "shipped";
 }
@@ -166,7 +182,7 @@ export function parcelData(
 
 const toOrderLine = (line: PricedLine): OrderLine => orderLineSchema.parse(line);
 
-const paymentSchema = z.object({
+export const paymentSchema = z.object({
   payment: z.object({ id: z.string(), status: z.string() }).loose(),
 });
 
@@ -271,7 +287,7 @@ export async function placeOrder(
       { idempotencyKey: `undo-${number}`, paymentId, reason: "The order could not be recorded" },
       anything,
     );
-    if (sold) await restock(mcp, number, lines);
+    if (sold) await restock(mcp, `undo-${number}`, lines);
     await cancel(mcp, id, number);
     throw err;
   }
@@ -334,8 +350,8 @@ async function pay(
   throw new ShopError("payment_failed", message);
 }
 
-/** Puts back stock that left with a committed hold. */
-async function restock(mcp: Mcp, number: string, lines: readonly OrderLine[]): Promise<void> {
+/** Puts back stock that left with a committed hold; the same key never does it twice. */
+export async function restock(mcp: Mcp, key: string, lines: readonly OrderLine[]): Promise<void> {
   for (const l of lines)
     await mcp.call(
       "catalog_stock_adjust",
@@ -344,7 +360,7 @@ async function restock(mcp: Mcp, number: string, lines: readonly OrderLine[]): P
         location: LOCATION,
         delta: l.qty,
         reason: "correction",
-        key: `undo-${number}-${l.sku}`,
+        key: `${key}-${l.sku}`,
       },
       anything,
     );
@@ -372,8 +388,8 @@ export async function announce(
   mcp: Mcp,
   order: Pick<Order, "number" | "customer" | "total" | "currency">,
   name: string,
-  template: "order-paid" | "order-shipped",
-  event: "marketplace.order.paid" | "marketplace.order.shipped",
+  template: "order-paid" | "order-shipped" | "order-refunded" | "order-cancelled",
+  event: `marketplace.order.${"paid" | "shipped" | "refunded" | "cancelled"}`,
   key: string,
 ): Promise<void> {
   try {
@@ -438,6 +454,8 @@ export async function confirmArrival(
   const order = await getOrder(mcp, shopper, number);
   const parcel = order.parcels.find((p) => p.id === parcelId);
   if (!parcel) throw new ShopError("not_found", "That parcel is not part of this order.");
+  if (parcel.status === "cancelled")
+    throw new ShopError("conflict", "This parcel was cancelled and will not be sent.");
   if (parcel.status === "packing")
     throw new ShopError("conflict", "The maker has not sent this parcel yet.");
   if (parcel.status === "shipped")

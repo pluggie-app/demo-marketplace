@@ -57,7 +57,9 @@ describe("model", () => {
   it("has the notification templates the shop sends", () => {
     expect(TEMPLATES.map((t) => t.key).sort()).toEqual([
       "cart-reminder",
+      "order-cancelled",
       "order-paid",
+      "order-refunded",
       "order-shipped",
     ]);
   });

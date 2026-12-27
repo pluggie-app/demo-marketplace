@@ -1,0 +1,479 @@
+/* The back office: denser than the shop, same cloth. */
+body[data-area="staff"] :is(.selvedge, .top, footer, .bottom) {
+  display: none;
+}
+body[data-area="staff"] main {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+.desk {
+  display: grid;
+  grid-template-columns: 13.5rem minmax(0, 1fr);
+  min-height: calc(100vh - 2.9rem);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+.rail {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.4rem;
+  height: 100vh;
+  max-height: 100%;
+  padding: 1.2rem 0.8rem;
+  background: #1b2140;
+  color: #dfe3f2;
+}
+.rail a {
+  color: inherit;
+}
+.rail-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0 0.6rem;
+  font: 400 1.2rem/1.1 var(--display);
+  text-decoration: none;
+}
+.rail-brand small {
+  display: block;
+  color: var(--weld);
+  font: 650 0.8125rem/1.4 var(--body);
+}
+.rail nav {
+  display: grid;
+  gap: 0.15rem;
+}
+.rail nav a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 2.5rem;
+  padding: 0.3rem 0.7rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.rail nav a:hover {
+  background: #2c3666;
+}
+.rail nav a[aria-current] {
+  background: var(--weld);
+  color: #1b2140;
+}
+.rail :focus-visible {
+  outline-color: var(--weld);
+}
+.rail-me {
+  display: grid;
+  margin-top: auto;
+  padding: 0 0.7rem;
+  font-size: 0.875rem;
+}
+.rail-me a {
+  margin-top: 0.5rem;
+}
+.desk-main {
+  min-width: 0;
+  max-width: 88rem;
+  padding: 1.2rem clamp(1rem, 2.5vw, 2.2rem) 4rem;
+}
+.desk-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.9rem;
+}
+.desk h1 {
+  font-size: 1.7rem;
+  line-height: 1.2;
+}
+.desk h2 {
+  margin: 0 0 0.5rem;
+  font: 700 1rem/1.4 var(--body);
+}
+.desk h3 {
+  font: 700 0.9375rem/1.4 var(--body);
+}
+.desk :is(.button, input, select) {
+  min-height: 2.5rem;
+  padding-block: 0.35rem;
+}
+.desk .button {
+  padding-inline: 1rem;
+}
+.desk .badge {
+  padding: 0.1rem 0.5rem;
+  font-size: 0.8125rem;
+}
+.push {
+  margin-left: auto;
+}
+.desk-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.desk-filters input {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+.views {
+  display: flex;
+  gap: 0.2rem;
+  margin: 0.8rem 0;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--edge);
+}
+.views button {
+  flex: none;
+  min-height: 2.5rem;
+  padding: 0.3rem 0.7rem;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  font-weight: 600;
+}
+.views button:hover {
+  background: var(--surface);
+}
+.views button:focus-visible {
+  outline-offset: -3px;
+}
+.views button[aria-pressed="true"] {
+  border-bottom-color: var(--madder);
+}
+.views span {
+  color: var(--muted);
+  font-weight: 500;
+}
+.grid {
+  width: 100%;
+  border-collapse: collapse;
+}
+.grid :is(th, td) {
+  padding: 0.5rem 0.7rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  font-weight: 400;
+}
+.grid :is(th, td):first-child {
+  padding-left: 0.4rem;
+}
+.grid thead th {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+.orders-grid thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--linen);
+}
+.grid tbody th {
+  font-weight: 650;
+  white-space: nowrap;
+}
+.grid .num {
+  text-align: right;
+  white-space: nowrap;
+}
+.grid small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.grid time {
+  white-space: nowrap;
+}
+.grid caption {
+  padding: 1rem 0 0.3rem;
+  text-align: left;
+  font-weight: 700;
+}
+.orders-grid tbody tr {
+  cursor: pointer;
+}
+.orders-grid tbody tr:hover {
+  background: var(--surface);
+}
+.marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.flag {
+  display: inline-block;
+  padding: 0.1rem 0.5rem;
+  background: var(--weld);
+  color: #1b2140;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.flag.bad {
+  background: var(--madder);
+  color: #fff;
+}
+.flag.quiet {
+  background: none;
+  color: var(--muted);
+}
+.nothing {
+  display: grid;
+  gap: 1rem;
+  justify-items: start;
+  padding: 2rem 0;
+}
+.order-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-bottom: 1.2rem;
+}
+.decide {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1.4rem;
+  padding: 1rem 1.2rem;
+  background: var(--pale-weld);
+}
+.decide .hint {
+  color: var(--ink);
+}
+.file {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(17rem, 1fr);
+  gap: 2.2rem;
+}
+.file-side {
+  display: grid;
+  gap: 1.8rem;
+  align-content: start;
+}
+.slab {
+  margin-bottom: 1.2rem;
+  background: var(--surface);
+}
+.slab > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.7rem;
+  padding: 0.6rem 0.9rem;
+  border-bottom: 1px solid var(--line);
+}
+.slab .grid :is(th, td):first-child {
+  padding-left: 0.9rem;
+}
+.lines-grid td {
+  vertical-align: middle;
+}
+.slab .grid tr:last-child td {
+  border-bottom: 0;
+}
+.slab-foot {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.5rem 0.7rem 0.6rem 0.9rem;
+  border-top: 1px solid var(--line);
+  color: var(--madder-text);
+}
+.thing {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+.desk .frame.tiny {
+  flex: none;
+  width: 2.6rem;
+}
+.tally {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin-bottom: 0.5rem;
+}
+.tally > div {
+  padding: 0.7rem 0.9rem;
+  background: var(--surface);
+}
+.tally > div + div {
+  border-left: 1px solid var(--line);
+}
+.tally dt {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.tally dd {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.code {
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.8125rem;
+}
+.notes li {
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.thread {
+  padding: 0;
+  list-style: none;
+}
+.thread li {
+  position: relative;
+  display: grid;
+  padding: 0 0 0.9rem 1.3rem;
+  border-left: 2px dashed var(--edge);
+}
+.thread li:last-child {
+  border-left-color: transparent;
+}
+.thread li::before {
+  content: "";
+  position: absolute;
+  top: 0.35rem;
+  left: calc(-0.35rem - 1px);
+  width: 0.7rem;
+  height: 0.7rem;
+  background: var(--indigo);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.thread .good::before {
+  background: light-dark(#4e7a3a, #a9c98d);
+}
+.thread .bad::before {
+  background: var(--madder);
+}
+.wide-ask {
+  width: min(34rem, calc(100vw - 2rem));
+}
+.wide-ask form > p {
+  margin: 0;
+}
+.row.end {
+  justify-content: flex-end;
+}
+
+@media (max-width: 1000px) {
+  .file {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .desk {
+    display: block;
+  }
+  .rail {
+    z-index: 3;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.5rem;
+    height: auto;
+    padding: 0.4rem 0.8rem;
+  }
+  .rail-brand {
+    padding: 0;
+  }
+  .rail-brand span,
+  .rail-me {
+    display: none;
+  }
+  .rail nav {
+    display: flex;
+    flex: 1;
+    overflow-x: auto;
+  }
+  .rail nav a {
+    flex: none;
+    min-height: 2.75rem;
+  }
+  .desk :is(.button, input, select),
+  .views button {
+    min-height: 2.75rem;
+  }
+  .desk-filters input {
+    flex-basis: 100%;
+  }
+  .desk-filters select {
+    flex: 1 1 40%;
+    min-width: 0;
+  }
+  .orders-grid thead,
+  .refunds-grid thead {
+    display: none;
+  }
+  .orders-grid tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.1rem 1rem;
+    padding: 0.8rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .orders-grid.grid :is(th, td):is(th, td) {
+    padding: 0;
+    border: 0;
+  }
+  .orders-grid [data-label="Pieces"],
+  .orders-grid small {
+    display: none;
+  }
+  .orders-grid th {
+    order: 1;
+  }
+  .orders-grid [data-label="Total"] {
+    order: 2;
+    font-weight: 650;
+  }
+  .orders-grid [data-label="Buyer"] {
+    order: 3;
+  }
+  .orders-grid [data-label="Placed"] {
+    order: 4;
+    color: var(--muted);
+  }
+  .orders-grid [data-label="Makers"] {
+    order: 5;
+    grid-column: 1 / -1;
+    color: var(--muted);
+  }
+  .orders-grid [data-label="Status"] {
+    order: 6;
+    grid-column: 1 / -1;
+    padding-top: 0.3rem;
+  }
+  .refunds-grid tr {
+    display: grid;
+    padding: 0.6rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .refunds-grid :is(td, td:first-child) {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.1rem 0;
+    border: 0;
+    text-align: right;
+    white-space: normal;
+  }
+  .refunds-grid td::before {
+    content: attr(data-label) / "";
+    color: var(--muted);
+  }
+  .lines-grid small {
+    display: none;
+  }
+  .tally {
+    grid-template-columns: 1fr 1fr;
+  }
+}

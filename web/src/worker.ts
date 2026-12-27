@@ -1,5 +1,6 @@
 import { forgetAll, publicData } from "./public-data.ts";
-import { answer, REFRESH_COOKIE, SESSION_COOKIE, type Services } from "./api.ts";
+import { answer, REFRESH_COOKIE, SESSION_COOKIE } from "./api.ts";
+import type { Services } from "./ask.ts";
 import { cookieOf, failure, json } from "./http.ts";
 import { headFor, shell } from "./shell.ts";
 import { createInbox } from "./pluggie/inbox.ts";
@@ -7,7 +8,7 @@ import { createPluggie } from "./pluggie/client.ts";
 import { ShopError } from "../../src/errors.ts";
 import { createIdentity } from "../../src/identity.ts";
 import { isStep, jobs, STEPS, tidy } from "../../src/data.ts";
-import { createMcp, VISITOR } from "../../src/mcp.ts";
+import { createMcp, listTools, VISITOR } from "../../src/mcp.ts";
 import { readSession, sameText } from "../../src/session.ts";
 import { remindAbandonedCarts } from "../../src/shopper.ts";
 import { ROUTES } from "../shared/routes.ts";
@@ -86,6 +87,11 @@ async function operate(request: Request, env: Env, url: URL, step: string): Prom
   const mcp = createMcp(env.PLUGGIE_API_URL, env.PLUGGIE_TOKEN, (...a) => fetch(...a));
   try {
     if (step === "jobs") return json({ done: await jobs(mcp, url.origin, env.JOB_SECRET) });
+    if (step === "tools") {
+      const names = (url.searchParams.get("names") ?? "").split(",");
+      const tools = await listTools(env.PLUGGIE_API_URL, env.PLUGGIE_TOKEN);
+      return json({ done: tools.filter((t) => names.includes(t.name)) });
+    }
     if (!isStep(step)) return denied();
     const done = await STEPS[step](mcp);
     forgetAll();

@@ -18,31 +18,51 @@ const UNIQUE: Record<string, string> = {
   orders: "number",
   vendors: "slug",
   makers: "user",
+  staff: "user",
+  refunds: "key",
+  disputes: "ref",
   pages: "slug",
 };
 
 export class Refusal extends Error {}
 
-const where = z.array(z.object({ field: z.string(), op: z.string(), value: z.unknown() }));
 const op = z.object({
-  op: z.enum(["create", "update", "delete"]),
+  op: z.enum(["create", "update", "update_if", "delete"]),
   collection: z.string(),
   id: z.string().optional(),
   data: z.record(z.string(), z.unknown()).optional(),
+  if: z.unknown().optional(),
 });
 const text = (value: unknown): string => z.string().parse(value);
 const record = z.record(z.string(), z.unknown());
 const stockLines = z.array(z.object({ sku: z.string(), qty: z.number() }));
 
-function matches(data: Data, conditions: unknown): boolean {
-  return where.parse(conditions ?? []).every((w) => {
-    const have = data[w.field];
-    if (w.op === "eq") return have === w.value;
-    if (w.op === "lt") return typeof have === "number" && have < z.number().parse(w.value);
-    if (w.op === "startsWith") return typeof have === "string" && have.startsWith(text(w.value));
-    if (w.op === "in") return z.array(z.unknown()).parse(w.value).includes(have);
-    throw new Refusal(`E_INVALID unknown operator ${w.op}`);
-  });
+const clause = z.object({ field: z.string(), op: z.string(), value: z.unknown() });
+
+function holds(data: Data, condition: unknown): boolean {
+  const { not, any } = record.parse(condition);
+  if (not) return !holds(data, not);
+  if (any) return z.array(z.unknown()).parse(any).some((c) => holds(data, c));
+  const w = clause.parse(condition);
+  const have = data[w.field] ?? undefined;
+  if (w.op === "eq") return have === w.value;
+  if (w.op === "exists") return (have !== undefined) === w.value;
+  if (w.op === "lt")
+    return typeof have === "number" && have < z.number().parse(w.value);
+  if (w.op === "lte") return typeof have === "number" && have <= z.number().parse(w.value);
+  if (w.op === "startsWith") return typeof have === "string" && have.startsWith(text(w.value));
+  if (w.op === "in") return z.array(z.unknown()).parse(w.value).includes(have);
+  throw new Refusal(`E_INVALID unknown operator ${w.op}`);
+}
+const matches = (data: Data, conditions: unknown): boolean =>
+  z.array(z.unknown()).parse(conditions ?? []).every((c) => holds(data, c));
+
+const order = z.object({ field: z.string(), dir: z.enum(["asc", "desc"]) }).optional();
+function by(input: unknown): (a: { data: Record<string, unknown> }, b: { data: Record<string, unknown> }) => number {
+  const o = order.parse(input);
+  if (!o) return () => 0;
+  const sign = o.dir === "asc" ? 1 : -1;
+  return (a, b) => sign * String(a.data[o.field]).localeCompare(String(b.data[o.field]));
 }
 
 export function createFakePluggie(environment = "env") {
@@ -51,7 +71,8 @@ export function createFakePluggie(environment = "env") {
   const prices = new Map<string, number>();
   const stock = new Map<string, number>();
   const holds = new Map<string, z.infer<typeof stockLines>>();
-  const payments = new Map<string, { id: string; amount: number; refunded: boolean }>();
+  const refunds = new Set<string>();
+  const payments = new Map<string, { id: string; amount: number; refunded: number }>();
   const messages: Data[] = [];
   const events: Data[] = [];
   const letters: Data[] = [];
@@ -71,10 +92,13 @@ export function createFakePluggie(environment = "env") {
     if (!found) throw new Refusal("E_NOT_FOUND no such entry");
     return found;
   };
-  const add = (collection: string, data: Data): Entry => {
+  const checkUnique = (collection: string, data: Data): void => {
     const field = UNIQUE[collection];
     if (field && rows(collection).some((e) => e.data[field] === data[field]))
       throw new Refusal(`E_CONFLICT ${field} already exists`);
+  };
+  const add = (collection: string, data: Data): Entry => {
+    checkUnique(collection, data);
     const made = { id: `${collection}-${++serial}`, data: structuredClone(data) };
     rows(collection).push(made);
     return made;
@@ -102,6 +126,7 @@ export function createFakePluggie(environment = "env") {
     query_entries: (a) => ({
       entries: rows(a.collection)
         .filter((e) => matches(e.data, a.where))
+        .sort(by(a.orderBy))
         .slice(0, z.number().parse(a.limit ?? 50)),
       nextCursor: null,
     }),
@@ -118,10 +143,15 @@ export function createFakePluggie(environment = "env") {
     },
     transact(a) {
       const ops = z.array(op).max(25).parse(a.ops);
-      for (const o of ops) if (o.op !== "create") entry(o.collection, o.id);
+      // Everything is checked before anything is written, so a refused batch changes nothing.
+      for (const o of ops) {
+        if (o.op === "create") checkUnique(o.collection, o.data ?? {});
+        else if (!matches(entry(o.collection, o.id).data, o.if))
+          throw new Refusal(`E_CONFLICT update_if "${o.collection}": condition not met`);
+      }
       for (const o of ops) {
         if (o.op === "create") add(o.collection, o.data ?? {});
-        else if (o.op === "update") Object.assign(entry(o.collection, o.id).data, o.data);
+        else if (o.op !== "delete") Object.assign(entry(o.collection, o.id).data, o.data);
         else drop(o.collection, text(o.id));
       }
       return {};
@@ -197,13 +227,21 @@ export function createFakePluggie(environment = "env") {
       const made = payments.get(key) ?? {
         id: `pay-${++serial}`,
         amount: z.number().parse(a.amount),
-        refunded: false,
+        refunded: 0,
       };
       payments.set(key, made);
       return { payment: { id: made.id, status: /3ds/.test(text(a.method)) ? "requires_action" : "succeeded" } };
     },
     payments_refunds_create(a) {
-      for (const p of payments.values()) if (p.id === a.paymentId) p.refunded = true;
+      const p = [...payments.values()].find((one) => one.id === a.paymentId);
+      if (!p) throw new Refusal("E_NOT_FOUND no such payment");
+      const key = text(a.idempotencyKey);
+      if (refunds.has(key)) return {};
+      const amount = a.amount === undefined ? p.amount - p.refunded : z.number().parse(a.amount);
+      if (amount <= 0 || p.refunded + amount > p.amount)
+        throw new Refusal("E_VALIDATION more than was paid");
+      refunds.add(key);
+      p.refunded += amount;
       return {};
     },
     notify_send(a) {
@@ -315,6 +353,11 @@ export function createFakePluggie(environment = "env") {
     }
   }
 
-  return { fetchFn, rows, free, prices, payments, messages, events, letters, people, broken };
+  const userId = (email: string): string => {
+    const person = [...people.values()].find((one) => one.email === email);
+    if (!person) throw new Error(`nobody signed up as ${email}`);
+    return person.id;
+  };
+  return { fetchFn, rows, free, prices, payments, messages, events, letters, people, broken, add, userId };
 }
 export type FakePluggie = ReturnType<typeof createFakePluggie>;
