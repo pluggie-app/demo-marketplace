@@ -1,4 +1,4 @@
-import { detailOf, isOwnArt } from "../../src/art.ts";
+import { detailOf, isOwnArt, pictureOf } from "../../src/art.ts";
 import {
   applyQuery,
   facetCounts,
@@ -8,7 +8,6 @@ import {
   type BrowseQuery,
 } from "../../src/browse.ts";
 import type { Variant } from "../../src/catalogue.ts";
-import { artOf } from "../../src/art.ts";
 import { CARE, COLLECTIONS, formatMoney, KINDS, MAX_QTY, SHIPPING_CENTS } from "../../src/model.ts";
 import type { Rating, Review } from "../../src/reviews.ts";
 import type { Line } from "../../src/shopper.ts";
@@ -301,7 +300,7 @@ export const product: View = async (visit) => {
   if (!start) return lost("That piece is not ready", "The maker has not priced it yet.");
   const vendor = shop.vendors.find((v) => v.name === p.vendor);
   const more = shop.products.filter((x) => x.vendor === p.vendor && x.handle !== handle).slice(0, 4);
-  const imageOf = (v: Variant): string => (isOwnArt(p.image) ? artOf(p.handle, v.options) : p.image);
+  const imageOf = (v: Variant): string => pictureOf(p, v.options);
   const choices = p.options.filter((o) => o.values.length > 1);
   const care = KINDS.find((k) => k === p.kind);
 

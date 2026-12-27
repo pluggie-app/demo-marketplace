@@ -108,7 +108,7 @@ function drawChrome(): void {
     must(app, "#demo-bar"),
     demo
       ? html`<div class="demo-bar">
-          <span>Demo: you are a ${maker ? "maker at Kiln & Kin" : "shopper"}</span>
+          <span>${maker ? "Demo maker" : "Demo shopper"}</span>
           <button type="button" data-demo="${maker ? "shopper" : "maker"}">Switch to ${maker ? "shopper" : "maker"}</button>
           <button type="button" data-demo="leave">Leave</button>
         </div>`

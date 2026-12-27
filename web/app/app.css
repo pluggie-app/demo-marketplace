@@ -1759,3 +1759,7 @@ dialog p {
     transition-duration: 0.01ms !important;
   }
 }
+
+.whole {
+  white-space: nowrap;
+}

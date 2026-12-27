@@ -357,7 +357,7 @@ export const newPiece: View = async (visit) => {
           </div>
           <div class="pair">
             ${field({ name: "price", label: "Price in dollars", type: "number", problem: "Enter a price between 1 and 10,000.", extra: 'min="1" max="10000" step="0.01" inputmode="decimal"' })}
-            ${field({ name: "stock", label: "How many you have", type: "number", hint: "Of each choice.", problem: "Enter a whole number, 0 or more.", extra: 'min="0" max="9999" step="1" inputmode="numeric"' })}
+            ${field({ name: "stock", label: "How many of each", type: "number", problem: "Enter a whole number, 0 or more.", extra: 'min="0" max="9999" step="1" inputmode="numeric"' })}
           </div>
           <details class="quiet-box">
             <summary>It comes in several sizes or colours</summary>

@@ -306,7 +306,7 @@ export const order: View = async (visit) => {
   return {
     title: thanks ? "Thank you" : `Order ${o.number}`,
     body: html`<header class="page-head ${thanks ? "tall thanks" : ""}">
-        <h1>${thanks ? "Thank you. The makers have your order." : `Order ${o.number}`}</h1>
+        <h1>${thanks ? "Thank you. The makers have your order." : html`Order <span class="whole">${o.number}</span>`}</h1>
         <p>
           ${thanks ? `Order ${o.number}. ` : `Placed ${day(o.placedAt)}. `}
           ${o.parcels.length > 1 ? `It comes in ${o.parcels.length} parcels, one from each maker.` : ""}

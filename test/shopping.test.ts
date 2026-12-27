@@ -34,6 +34,8 @@ describe("cart", () => {
       lines: [],
       total: 0,
     });
+    await b.add(TOTE);
+    expect((await b.get("/cart")).body.lines[0].image).toBe("/art/market-tote/indigo.webp");
     expect((await b.add("no-such-thing")).status).toBe(404);
     expect((await b.add(MUG, 1000)).status).toBe(422);
   });

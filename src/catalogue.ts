@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { pictureOf } from "./art.ts";
 import type { Product } from "./browse.ts";
 import { ShopError } from "./errors.ts";
 import type { Mcp } from "./mcp.ts";
@@ -129,7 +130,7 @@ export function skuIndex({ products, vendors }: Catalogue): Map<string, SkuInfo>
         title: p.title,
         options: s.options,
         handle: p.handle,
-        image: p.image,
+        image: pictureOf(p, s.options),
         vendor,
         vendorName: p.vendor,
       });
