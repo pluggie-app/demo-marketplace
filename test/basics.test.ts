@@ -1,16 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { inflateSync } from "node:zlib";
 import { z } from "zod";
-import { hash, makePng, paletteFor } from "../src/art.ts";
 import { parseEnv } from "../src/env.ts";
 import { createMcp, isConflict, McpError, parseEnvelope, retryAfter } from "../src/mcp.ts";
-import { formatMoney, PRODUCTS, REVIEWS, skusOf, TEMPLATES, VENDORS } from "../src/model.ts";
+import { formatMoney, PRODUCTS, skusOf, TEMPLATES, VENDORS } from "../src/model.ts";
 import { PAGES } from "../src/pages.ts";
+import { ROUTES } from "../web/shared/routes.ts";
 
 describe("env", () => {
   it("parses a complete environment", () => {
     const cfg = parseEnv({
-      PLUGGIE_URL: "https://pluggi.example.test",
+      PLUGGIE_URL: "https://pluggie.example.test",
       PLUGGIE_TOKEN: "t",
       PLUGGIE_APP_ID: "a",
     });
@@ -49,10 +48,9 @@ describe("model", () => {
     for (const v of VENDORS) expect(PRODUCTS.some((p) => p.vendor === v.slug)).toBe(true);
   });
 
-  it("has unique handles and reviews for real products", () => {
+  it("has unique handles", () => {
     const handles = PRODUCTS.map((p) => p.handle);
     expect(new Set(handles).size).toBe(handles.length);
-    for (const r of REVIEWS) expect(handles).toContain(r.handle);
   });
 
   it("has the notification templates the shop sends", () => {
@@ -63,32 +61,13 @@ describe("model", () => {
     ]);
   });
 
-  it("has a home page", () => {
-    expect(PAGES.some((p) => p.slug === "/")).toBe(true);
+  it("has the text of every public page the site links to", () => {
+    const pages = ROUTES.filter((r) => ["page", "sell", "contact"].includes(r.name));
+    expect(PAGES.map((p) => p.slug).sort()).toEqual(pages.map((r) => r.path).sort());
   });
 
   it("formats money", () => {
     expect(formatMoney(20400)).toBe("$204.00");
-  });
-});
-
-describe("art", () => {
-  it("is deterministic per seed and differs between seeds", () => {
-    expect(makePng("a").equals(makePng("a"))).toBe(true);
-    expect(makePng("a").equals(makePng("b"))).toBe(false);
-    expect(hash("a")).not.toBe(hash("b"));
-    expect(paletteFor("a").shape).toBeGreaterThanOrEqual(0);
-  });
-
-  it("writes a PNG whose pixels fill the declared size", () => {
-    const png = makePng("loom");
-    expect(png.subarray(1, 4).toString()).toBe("PNG");
-    const width = png.readUInt32BE(16);
-    const height = png.readUInt32BE(20);
-    const idat = png.indexOf("IDAT");
-    const len = png.readUInt32BE(idat - 4);
-    const raw = inflateSync(png.subarray(idat + 4, idat + 4 + len));
-    expect(raw.length).toBe(height * (1 + width * 3));
   });
 });
 

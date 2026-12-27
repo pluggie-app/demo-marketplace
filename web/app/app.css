@@ -752,6 +752,9 @@ a:hover > .frame img {
 .page-head > .button {
   margin-top: 0.8rem;
 }
+h1 + form {
+  margin-top: 1.6rem;
+}
 .page-head.tall {
   display: block;
   max-width: 46rem;
@@ -1450,6 +1453,9 @@ thead th {
 }
 .prose.plain-prose {
   display: block;
+}
+.plain-prose > header {
+  margin-bottom: 1.2rem;
 }
 .prose header .lead {
   margin-top: 1rem;

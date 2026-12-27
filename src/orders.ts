@@ -6,6 +6,7 @@ import { McpError, type Mcp } from "./mcp.ts";
 import { CHANNEL, CURRENCY, formatMoney, LOCATION, SHIPPING_CENTS, type TestCard } from "./model.ts";
 import { getCart, lineSchema, saveCart, shipToSchema, type ShipTo } from "./shopper.ts";
 import { anything, create, find, findOne, update } from "./store.ts";
+import { isDemo } from "./visitor.ts";
 
 /** Checkout and tracking. An order is one payment; each maker in it packs a parcel of their own. */
 
@@ -181,6 +182,7 @@ export interface CheckoutInput {
 /**
  * Checks out the cart: holds the stock, takes the test payment, commits the stock, then records the paid
  * order and its parcels together. A failure gives the stock and the money back and cancels the order.
+ * A demo order gives its hold back instead, so it never uses up what a maker has.
  */
 export async function placeOrder(
   mcp: Mcp,
@@ -234,8 +236,13 @@ export async function placeOrder(
   const parcels = [...splitByMaker(lines)];
   let sold = false;
   try {
-    await mcp.call("catalog_reservations_commit", { ref: number }, anything);
-    sold = true;
+    const demo = isDemo(input.shopper);
+    await mcp.call(
+      demo ? "catalog_reservations_release" : "catalog_reservations_commit",
+      { ref: number },
+      anything,
+    );
+    sold = !demo;
     await mcp.call(
       "transact",
       {
@@ -300,6 +307,7 @@ async function pay(
   mcp: Mcp,
   o: { id: string; number: string; total: number; input: CheckoutInput },
 ): Promise<string> {
+  let message = "The test card was declined. Nothing was charged.";
   try {
     const { payment } = await mcp.call(
       "payments_payments_create",
@@ -314,6 +322,8 @@ async function pay(
       paymentSchema,
     );
     if (payment.status === "succeeded") return payment.id;
+    if (payment.status === "requires_action")
+      message = "The bank did not confirm the payment. Nothing was charged.";
   } catch (err) {
     if (!(err instanceof McpError) || !/declin/i.test(err.detail)) {
       await cancel(mcp, o.id, o.number);
@@ -321,7 +331,7 @@ async function pay(
     }
   }
   await cancel(mcp, o.id, o.number);
-  throw new ShopError("payment_failed", "The test card was declined. Nothing was charged.");
+  throw new ShopError("payment_failed", message);
 }
 
 /** Puts back stock that left with a committed hold. */

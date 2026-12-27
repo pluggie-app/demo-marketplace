@@ -94,7 +94,7 @@ function drawChrome(): void {
       <a href="/shop" ${at("/shop")}>${icon("grid")}Shop</a>
       <a href="/wishlist" ${at("/wishlist")}>${icon("heart")}Wishlist</a>
       <a href="/cart" ${at("/cart")} aria-label="${cartName}">${bag}Cart</a>
-      ${own ? html`<a href="/workspace" ${at("/workspace")}>${icon("parcel")}Workspace</a>` : html`<a href="${person}" ${at(person)}>${icon("person")}${visitor ? "Account" : "Sign in"}</a>`}`,
+      <a href="${person}" ${at(person)}>${icon("person")}${visitor ? "Account" : "Sign in"}</a>`,
   );
   for (const a of app.querySelectorAll(".top nav a")) {
     if (at(a.getAttribute("href") ?? "")) a.setAttribute("aria-current", "page");

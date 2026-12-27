@@ -17,6 +17,7 @@ import {
 } from "./model.ts";
 import { PAGES } from "./pages.ts";
 import { anything, find, findOne, update } from "./store.ts";
+import { isOldVisit } from "./visitor.ts";
 
 /** The shop's own data, written in small steps that are safe to repeat. */
 
@@ -281,30 +282,29 @@ async function erase(mcp: Mcp, collection: string, rows: readonly { id: string }
   return rows.length;
 }
 
-const demoRow = z.object({ customer: z.string() });
+const ownedRow = z.object({ customer: z.string() });
 
-/** Demo ids carry the time they started, so a visit can be erased once it is old. */
-export function isOldDemo(id: string, now: number): boolean {
-  const started = parseInt(/^demo_([0-9a-z]+)_/.exec(id)?.[1] ?? "0", 36);
-  return id.startsWith("demo_") && started < now - 24 * 3_600_000;
-}
-
-const MAX_BATCHES = 2;
-
-/** Erases demo visits older than a day, then puts the sample workshops' prices and stock back. */
+/** Erases old demo visits and guest carts, then puts the sample workshops' prices and stock back. */
 export async function tidy(mcp: Mcp, now = Date.now()): Promise<string> {
   let erased = 0;
-  for (const collection of DEMO_COLLECTIONS) {
+  const visits = [
+    ...DEMO_COLLECTIONS.map((collection) => [collection, "demo_"] as const),
+    ["carts", "guest_"] as const,
+    ["wishlists", "guest_"] as const,
+  ];
+  for (const [collection, prefix] of visits) {
     const rows = await find(
       mcp,
       collection,
-      demoRow,
-      [{ field: "customer", op: "startsWith", value: "demo_" }],
+      ownedRow,
+      [{ field: "customer", op: "startsWith", value: prefix }],
       200,
     );
-    const old = rows.filter((r) => isOldDemo(r.customer, now)).slice(0, BATCH * MAX_BATCHES);
-    for (let i = 0; i < old.length; i += BATCH)
-      erased += await erase(mcp, collection, old.slice(i, i + BATCH));
+    erased += await erase(
+      mcp,
+      collection,
+      rows.filter((r) => isOldVisit(r.customer, now)).slice(0, BATCH),
+    );
   }
   const seeds = PRODUCTS.flatMap((p) => skusOf(p).map((s) => ({ ...s, stock: p.stock })));
   const codes = seeds.map((s) => s.code);
@@ -328,7 +328,7 @@ export async function tidy(mcp: Mcp, now = Date.now()): Promise<string> {
   const off = seeds
     .map((s) => ({ code: s.code, delta: s.stock - (stock.get(s.code) ?? 0) }))
     .filter((s) => s.delta !== 0)
-    .slice(0, 15);
+    .slice(0, 10);
   for (const s of off)
     await mcp.call(
       "catalog_stock_adjust",
@@ -341,7 +341,7 @@ export async function tidy(mcp: Mcp, now = Date.now()): Promise<string> {
       },
       anything,
     );
-  return `${erased} demo rows erased, ${wrong.length} prices and ${off.length} stock counts put back`;
+  return `${erased} old rows erased, ${wrong.length} prices and ${off.length} stock counts put back`;
 }
 
 /** Reviews the first version of this demo wrote under made-up names. */

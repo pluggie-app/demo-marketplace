@@ -152,7 +152,7 @@ We set one cookie that remembers who you are for seven days, and a second that e
 
 ## How long, and how to remove it
 
-Demo visits are erased within about a day. An account stays until you delete it under Settings, which removes your addresses, cart and wishlist. Order records stay with the maker, as a shop would have to keep them.
+Demo visits are erased within about a day, and a cart filled without an account after about eight. An account stays until you delete it under Settings, which removes your addresses, cart and wishlist. Order records stay with the maker, as a shop would have to keep them.
 
 ## Where it is kept
 

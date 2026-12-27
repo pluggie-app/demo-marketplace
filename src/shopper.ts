@@ -3,6 +3,7 @@ import type { Mcp } from "./mcp.ts";
 import { MAX_QTY } from "./model.ts";
 import { create, find, findOne, remove, update, upsert } from "./store.ts";
 import { ShopError } from "./errors.ts";
+import { isDemo, isGuest } from "./visitor.ts";
 
 /** What belongs to one shopper: cart, wishlist and addresses. Every record is keyed by the shopper's id. */
 
@@ -165,15 +166,19 @@ export async function adopt(mcp: Mcp, from: string, to: string): Promise<void> {
 }
 
 const HOUR = 3_600_000;
+/** Each reminder takes two calls, and a free Worker may make 50 in one run. */
+const MAX_REMINDERS = 20;
 
-/** Hourly job: remind shoppers whose cart sat for an hour, once per change to the cart. */
+/** Hourly job: remind people with an account whose cart sat for an hour, once per change to the cart. */
 export async function remindAbandonedCarts(mcp: Mcp, now: number): Promise<number> {
   const carts = await find(mcp, "carts", cartSchema, [
     { field: "saved_at", op: "lt", value: now - HOUR },
   ]);
+  const waiting = carts.filter(
+    (c) => c.lines.length > 0 && !c.reminded_at && !isDemo(c.customer) && !isGuest(c.customer),
+  );
   let sent = 0;
-  for (const c of carts) {
-    if (c.lines.length === 0 || c.reminded_at) continue;
+  for (const c of waiting.slice(0, MAX_REMINDERS)) {
     await mcp.call(
       "notify_send",
       {
