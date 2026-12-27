@@ -156,10 +156,23 @@ export const parcels = bench("Orders", ({ parcels: all }, visit) => {
     mount(main) {
       for (const f of main.querySelectorAll<HTMLFormElement>("[data-ship]"))
         onSubmit(f, async (data) => {
-          await send("POST", `/workspace/parcels/${f.dataset.ship}/sent`, {
-            carrier: text(data, "carrier"),
-            tracking: text(data, "tracking"),
-          });
+          const parcel = open.find((p) => p.id === f.dataset.ship);
+          const card = f.closest(".parcel");
+          if (!parcel || !card) throw new Error("the form has no parcel");
+          const carrier = text(data, "carrier");
+          const tracking = text(data, "tracking");
+          const sent = document.createElement("div");
+          put(
+            sent,
+            parcelCard({ ...parcel, status: "shipped", carrier, tracking, shippedAt: Date.now() }),
+          );
+          card.replaceWith(sent);
+          try {
+            await send("POST", `/workspace/parcels/${parcel.id}/sent`, { carrier, tracking });
+          } catch (err) {
+            sent.replaceWith(card);
+            throw err;
+          }
           toast("Marked as sent. The shopper sees it now.");
           visit.again();
         });

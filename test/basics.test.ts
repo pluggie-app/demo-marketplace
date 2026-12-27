@@ -4,6 +4,7 @@ import { parseEnv } from "../src/env.ts";
 import { createMcp, isConflict, McpError, parseEnvelope, retryAfter } from "../src/mcp.ts";
 import { formatMoney, PRODUCTS, skusOf, TEMPLATES, VENDORS } from "../src/model.ts";
 import { PAGES } from "../src/pages.ts";
+import { visibleTo } from "../src/reviews.ts";
 import { ROUTES } from "../web/shared/routes.ts";
 
 describe("env", () => {
@@ -159,5 +160,22 @@ describe("mcp", () => {
     expect(retryAfter(new Error("x"))).toBeUndefined();
     expect(isConflict(new McpError("t", "Error [E_CONFLICT]: exists"))).toBe(true);
     expect(isConflict(new Error("x"))).toBe(false);
+  });
+});
+
+describe("reviews", () => {
+  it("shows what demo visitors and test runs wrote to nobody else", () => {
+    const by = (customer: string) => ({
+      id: customer,
+      handle: "harbour-mug",
+      customer,
+      name: "",
+      rating: 5,
+      title: "",
+      body: "",
+    });
+    const all = [by("u1"), by("demo_1_a"), by("proof@example.test")];
+    expect(visibleTo(all, undefined).map((r) => r.id)).toEqual(["u1"]);
+    expect(visibleTo(all, "demo_1_a").map((r) => r.id)).toEqual(["u1", "demo_1_a"]);
   });
 });

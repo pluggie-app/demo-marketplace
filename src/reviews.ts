@@ -47,9 +47,14 @@ export async function listReviews(mcp: Mcp, handle?: string): Promise<Review[]> 
   }));
 }
 
-/** What a demo visitor writes only they can read. */
+/** example.test is reserved for testing, so no real shopper has such an address. */
+const isTest = (customer: string): boolean => customer.endsWith("@example.test");
+
+/** What a demo visitor or a test run writes only its author can read. */
 export function visibleTo(reviews: readonly Review[], viewer: string | undefined): Review[] {
-  return reviews.filter((r) => !isDemo(r.customer) || r.customer === viewer);
+  return reviews.filter(
+    (r) => r.customer === viewer || !(isDemo(r.customer) || isTest(r.customer)),
+  );
 }
 
 /** Only somebody whose order holds the piece may review it, once. */
