@@ -2,6 +2,8 @@ import { loadCatalogue, type Catalogue } from "../../src/catalogue.ts";
 import { readPage } from "../../src/data.ts";
 import type { Mcp } from "../../src/mcp.ts";
 import { listReviews, type Review } from "../../src/reviews.ts";
+import { EVERYBODY, ruled, rulingsOf } from "../../src/rulings.ts";
+import { isDemo, type Visitor } from "../../src/visitor.ts";
 
 /** What every visitor reads, kept for a short time in this Worker so a page rarely waits for Pluggie. */
 
@@ -49,8 +51,12 @@ export class Remembered<T> {
 }
 
 export const publicData = new Remembered<PublicData>(async (mcp) => {
-  const [catalogue, reviews] = await Promise.all([loadCatalogue(mcp), listReviews(mcp)]);
-  return { catalogue, reviews };
+  const [catalogue, reviews, rulings] = await Promise.all([
+    loadCatalogue(mcp),
+    listReviews(mcp),
+    rulingsOf(mcp, EVERYBODY),
+  ]);
+  return ruled({ catalogue, reviews }, rulings);
 });
 
 const pages = new Map<string, Remembered<Page>>();
@@ -66,4 +72,18 @@ export function contentPage(mcp: Mcp, slug: string, waitUntil: WaitUntil): Promi
 export function forgetAll(): void {
   publicData.forget();
   pages.clear();
+}
+
+/** The public shop; a demo visit also sees what its own sample staff decided. */
+export async function shopFor(
+  visitor: Pick<Visitor, "id"> | null,
+  mcp: Mcp,
+  waitUntil: WaitUntil,
+): Promise<PublicData> {
+  if (!visitor || !isDemo(visitor.id)) return publicData.get(mcp, waitUntil);
+  const [shop, rulings] = await Promise.all([
+    publicData.get(mcp, waitUntil),
+    rulingsOf(mcp, visitor.id),
+  ]);
+  return ruled(shop, rulings);
 }

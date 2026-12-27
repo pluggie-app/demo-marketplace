@@ -128,7 +128,8 @@ async function handle(request: Request, env: Env, ctx: Context): Promise<Respons
   if (url.pathname.length > 1 && url.pathname.endsWith("/"))
     return Response.redirect(url.origin + url.pathname.replace(/\/+$/, "") + url.search, 308);
   const { mcp, waitUntil } = services(env, url, ctx);
-  return shell(await headFor(url.pathname, mcp, waitUntil), url);
+  const visitor = await readSession(env.SESSION_SECRET, cookieOf(request, SESSION_COOKIE));
+  return shell(await headFor(url.pathname, visitor, mcp, waitUntil), url);
 }
 
 const HEADERS = {

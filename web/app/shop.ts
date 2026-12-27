@@ -9,13 +9,27 @@ import {
 } from "../../src/browse.ts";
 import type { Variant } from "../../src/catalogue.ts";
 import { CARE, COLLECTIONS, formatMoney, KINDS, MAX_QTY, SHIPPING_CENTS } from "../../src/model.ts";
+import { REPORT_REASONS } from "../../src/moderation-list.ts";
 import type { Rating, Review } from "../../src/reviews.ts";
 import type { Line } from "../../src/shopper.ts";
 import { cards, makerCard, makerPicture, wishButton } from "./cards.ts";
 import { html, must, put, type Html } from "./html.ts";
 import { need, type Screen, type View } from "./screens.ts";
 import { ApiError, get, send, shared, type Piece, type Shop } from "./state.ts";
-import { empty, icon, optionText, picture, soon, stars, toast } from "./ui.ts";
+import { ask } from "./staff-kit.ts";
+import {
+  choose,
+  empty,
+  field,
+  icon,
+  named,
+  optionText,
+  picture,
+  soon,
+  stars,
+  text,
+  toast,
+} from "./ui.ts";
 
 const inOrder = (shop: Shop, handles: readonly string[]): Piece[] =>
   handles.flatMap((h) => shop.products.find((p) => p.handle === h) ?? []);
@@ -281,6 +295,25 @@ function stockWords(v: Variant): Html {
   return html`<p class="stock">In stock, ready to pack</p>`;
 }
 
+function openReport(kind: string, target: string): void {
+  ask(
+    kind === "piece" ? "Report this piece" : "Report this review",
+    html`${choose("reason", "What is wrong", named(REPORT_REASONS), kind === "piece" ? "copied" : "rude")}
+    ${field({ name: "text", label: "Tell us more", rows: 3, optional: true, extra: 'maxlength="500"' })}`,
+    "Send report",
+    false,
+    async (data) => {
+      await send("POST", "/reports", {
+        kind,
+        target,
+        reason: text(data, "reason"),
+        text: text(data, "text"),
+      });
+      toast("Thank you. Loomhaven staff will look at it.");
+    },
+  );
+}
+
 export const product: View = async (visit) => {
   const handle = need(visit, "handle");
   let answer: ProductAnswer;
@@ -303,6 +336,8 @@ export const product: View = async (visit) => {
   const imageOf = (v: Variant): string => pictureOf(p, v.options);
   const choices = p.options.filter((o) => o.values.length > 1);
   const care = KINDS.find((k) => k === p.kind);
+  const me = await shared.loadMe();
+  const canReport = !!me.visitor && !me.staff;
 
   return {
     title: `${p.title} by ${p.vendor}`,
@@ -351,6 +386,7 @@ export const product: View = async (visit) => {
               </dd>
             </div>
           </dl>
+          ${canReport && html`<p class="by"><button type="button" class="link" data-report="piece" data-target="${p.handle}">Report this piece</button></p>`}
         </form>
       </div>
       <section id="reviews" class="reviews">
@@ -364,7 +400,7 @@ export const product: View = async (visit) => {
                       <span class="stars" style="--of:${r.rating / 5}" role="img" aria-label="${r.rating} out of 5"></span>
                       <h3>${r.title}</h3>
                       <p>${r.body}</p>
-                      <p class="by">${r.name}${r.mine && " · your review"}</p>
+                      <p class="by">${r.name}${r.mine && " · your review"}${canReport && !r.mine && html` · <button type="button" class="link" data-report="review" data-target="${r.id}">Report</button>`}</p>
                     </li>`,
                 )}
               </ul>`
@@ -388,6 +424,11 @@ export const product: View = async (visit) => {
       const form = must<HTMLFormElement>(main, "#buy");
       const add = must<HTMLButtonElement>(main, "#add");
       let picked = start;
+      main.addEventListener("click", (e) => {
+        const button =
+          e.target instanceof Element ? e.target.closest<HTMLElement>("[data-report]") : null;
+        if (button) openReport(button.dataset.report ?? "", button.dataset.target ?? "");
+      });
       form.addEventListener("change", () => {
         const data = new FormData(form);
         const options = Object.fromEntries(choices.map((o) => [o.name, String(data.get(o.name))]));

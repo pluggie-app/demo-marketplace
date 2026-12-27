@@ -24,9 +24,15 @@ import { isOldVisit, newDemoId } from "./visitor.ts";
 
 const loose = z.object({}).loose();
 
+const listTables = (mcp: Mcp) =>
+  mcp.call("list_collections", {}, z.array(z.object({ name: z.string(), fieldCount: z.number() })));
+
 async function collections(mcp: Mcp): Promise<string> {
   const done: string[] = [];
+  const have = await listTables(mcp);
+  // Sending a table's fields again drops those added since, so only a missing one is made.
   for (const c of NEW_COLLECTIONS) {
+    if (have.some((t) => t.name === c.name)) continue;
     await defineCollection(mcp, c);
     done.push(c.name);
   }
@@ -405,7 +411,7 @@ export const STEPS = {
   invented,
   tidy: (mcp: Mcp) => tidy(mcp),
   demo: tryDemo,
-  tables: (mcp: Mcp) => mcp.call("list_collections", {}, z.unknown()),
+  tables: listTables,
 } as const;
 export type Step = keyof typeof STEPS;
 export const isStep = (name: string): name is Step => Object.hasOwn(STEPS, name);

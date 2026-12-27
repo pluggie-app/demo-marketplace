@@ -1,6 +1,7 @@
 import type { Variant, Vendor } from "../../src/catalogue.ts";
 import type { Dispute } from "../../src/disputes.ts";
 import type { Earnings, ShopProduct } from "../../src/makers.ts";
+import type { Standing } from "../../src/moderation.ts";
 import { CARRIERS, FEE_PERCENT, formatMoney, KINDS } from "../../src/model.ts";
 import type { Parcel } from "../../src/orders.ts";
 import { askToSignIn, badge } from "./account.ts";
@@ -31,6 +32,8 @@ interface Bench {
   disputes: Dispute[];
   /** Pieces sent back to a sample workshop, by handle. */
   returned: Record<string, number>;
+  /** What staff decided about the shop and its pieces. */
+  standing: Standing;
 }
 
 const TABS = [
@@ -58,10 +61,22 @@ const bench =
       };
     const b = await get<Bench>("/workspace");
     const { body, mount } = draw(b, visit);
-    return { title, body: frame(visit, b.shop, title, body), ...(mount ? { mount } : {}) };
+    const page = frame(visit, b.shop, title, body, standingNote(b.standing));
+    return { title, body: page, ...(mount ? { mount } : {}) };
   };
 
-const frame = (visit: Visit, shop: Pick<Vendor, "name" | "status">, title: string, inner: Html) =>
+const standingNote = ({ state, reason: said }: Pick<Standing, "state" | "reason">): string => {
+  const reason = said.replace(/\.$/, "");
+  if (state === "suspended")
+    return `Loomhaven suspended your shop. The reason: “${reason}”. Shoppers do not see it now. Please still pack the orders you have.`;
+  if (state === "declined")
+    return `Loomhaven did not open your shop. The reason: “${reason}”. Change your shop details and we look again.`;
+  return state === "review"
+    ? "Your shop is waiting for a look by Loomhaven. Add pieces now; shoppers see them once it is open."
+    : "";
+};
+
+const frame = (visit: Visit, shop: Pick<Vendor, "name">, title: string, inner: Html, note = "") =>
   html`<header class="page-head">
       <p class="by">${shop.name}</p>
       <h1>${title}</h1>
@@ -69,7 +84,7 @@ const frame = (visit: Visit, shop: Pick<Vendor, "name" | "status">, title: strin
     <nav class="tabs" aria-label="Workspace">
       ${TABS.map(([href, label]) => html`<a href="${href}" ${visit.path === href ? "aria-current=page" : ""}>${label}</a>`)}
     </nav>
-    ${shop.status === "review" && html`<p class="note">Your shop is waiting for a look by Loomhaven. Add pieces now; shoppers see them once it is open.</p>`}
+    ${note && html`<p class="note">${note}</p>`}
     ${inner}`;
 
 export const today = bench("Today", ({ products, parcels, earnings: e, disputes }) => {
@@ -205,7 +220,7 @@ export const parcels = bench("Orders", ({ parcels: all, disputes }, visit) => {
   };
 });
 
-export const pieces = bench("Pieces", ({ products, returned }) => ({
+export const pieces = bench("Pieces", ({ products, returned, standing }) => ({
   body: html`<div class="section-head">
       <p>${products.length} ${products.length === 1 ? "piece" : "pieces"}</p>
       ${!isDemoMaker() && html`<a class="button" href="/workspace/pieces/new">Add a piece</a>`}
@@ -223,6 +238,7 @@ export const pieces = bench("Pieces", ({ products, returned }) => ({
                       <p class="by">
                         ${p.kind}, ${p.skus.length} ${p.skus.length === 1 ? "variant" : "variants"}
                       </p>
+                      ${standing.hidden[p.handle] && html`<p class="by">Hidden by Loomhaven: ${standing.hidden[p.handle]}</p>`}
                     </div>
                     <span class="badge" data-status="${p.available <= LOW ? "cancelled" : ""}"
                       >${p.available + (returned[p.handle] ?? 0)} in stock</span
@@ -306,7 +322,7 @@ const readDetails = (data: FormData) => ({
   about: text(data, "about"),
 });
 
-export const shopDetails = bench("Shop details", ({ shop }, visit) => ({
+export const shopDetails = bench("Shop details", ({ shop, standing }, visit) => ({
   body: isDemoMaker()
     ? html`<div class="narrow left">
         <p class="note">
@@ -320,7 +336,7 @@ export const shopDetails = bench("Shop details", ({ shop }, visit) => ({
         ${detailFields(shop)}
         <div class="row">
           <button class="button" type="submit">Save</button>
-          ${shop.status !== "review" && html`<a class="link" href="/makers/${shop.slug}">See your page ${icon("arrow")}</a>`}
+          ${standing.state === "open" && html`<a class="link" href="/makers/${shop.slug}">See your page ${icon("arrow")}</a>`}
         </div>
       </form>`,
   mount(main) {

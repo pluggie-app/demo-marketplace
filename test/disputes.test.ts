@@ -199,13 +199,13 @@ describe("a dispute from start to end", () => {
   it("puts returned pieces back on the sample maker's shelf, not on the shared one", async () => {
     const b = shop.browser();
     const { at } = await disputed(b, 2);
-    const stock = JSON.stringify((await b.get("/products/harbour-mug")).body);
+    const stock = JSON.stringify((await b.get("/products/harbour-mug")).body.variants);
     await enter(b, "support");
     const end = { outcome: "return", reason: "Send it back please", key: key() };
     expect((await b.send("POST", `${at}/outcome`, end)).body.dispute.status).toBe("closed");
     await enter(b, "maker");
     expect((await b.get("/workspace")).body.returned["harbour-mug"]).toBe(2);
-    expect(JSON.stringify((await b.get("/products/harbour-mug")).body)).toBe(stock);
+    expect(JSON.stringify((await b.get("/products/harbour-mug")).body.variants)).toBe(stock);
   });
 
   it("above support's limit waits for a manager; a no opens it again, a yes closes it", async () => {

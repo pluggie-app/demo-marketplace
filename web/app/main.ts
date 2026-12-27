@@ -8,6 +8,8 @@ import * as pages from "./pages.ts";
 import type { Screen, View, Visit } from "./screens.ts";
 import * as shop from "./shop.ts";
 import { dispute, disputes } from "./staff-disputes.ts";
+import { makerDeskFile, makersDesk } from "./staff-makers.ts";
+import { reportsDesk } from "./staff-reports.ts";
 import * as staff from "./staff.ts";
 import { cartCount, shared } from "./state.ts";
 import { icon, toast, wordsOf } from "./ui.ts";
@@ -41,6 +43,9 @@ const VIEWS: Record<string, View> = {
   "staff-order": staff.order,
   "staff-disputes": disputes,
   "staff-dispute": dispute,
+  "staff-makers": makersDesk,
+  "staff-maker": makerDeskFile,
+  "staff-reports": reportsDesk,
   workspace: workspace.today,
   parcels: workspace.parcels,
   pieces: workspace.pieces,

@@ -210,6 +210,16 @@ export const ADDED_FIELDS: readonly { name: string; displayName: string; addFiel
     addFields: [cents("refunded", "Refunded in cents"), time("cancelled_at", "Cancelled at (ms)")],
   },
   {
+    name: "order_notes",
+    displayName: "Staff notes and rulings",
+    addFields: [
+      { ...text("ref", "Reference of a ruling or report"), unique: true },
+      indexed(text("record", "Ruling or report")),
+      text("state", "State"),
+      data("details", "Details"),
+    ],
+  },
+  {
     name: "carts",
     displayName: "Carts",
     addFields: [time("reminded_at", "Reminded at (ms)"), time("saved_at", "Saved at (ms)")],

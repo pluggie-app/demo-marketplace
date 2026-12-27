@@ -376,6 +376,41 @@ body[data-area="staff"] main {
   font-weight: 600;
   text-align: right;
 }
+.trail,
+.reports {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.trail li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 1rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.trail small {
+  display: block;
+  color: var(--muted);
+}
+.file-main > :is(p, .trail) + h2 {
+  margin-top: 1.6rem;
+}
+.facts dt {
+  white-space: nowrap;
+}
+.reports {
+  display: grid;
+  gap: 1rem;
+  max-width: 52rem;
+}
+.report > :not(header) {
+  margin: 0.7rem 1rem;
+}
+.report blockquote {
+  color: var(--muted);
+}
 .wait-for {
   align-items: end;
 }

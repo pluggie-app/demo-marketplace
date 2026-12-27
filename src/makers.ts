@@ -27,6 +27,8 @@ import { announce, parcelSchema, toParcel, type Parcel } from "./orders.ts";
 import { visitRefunds } from "./refunds.ts";
 import { anything, create, find, findOne, update } from "./store.ts";
 import { inVisit } from "./staff.ts";
+import { RECORDS } from "./records.ts";
+import { EVERYBODY, rulingOn, rulingsOf } from "./rulings.ts";
 import { isDemo, isMakerDemo, type Visitor } from "./visitor.ts";
 
 /** A maker's workspace. Every read and write starts from the shop the server says is theirs. */
@@ -106,6 +108,9 @@ export async function saveShopDetails(
   const shop = await requireShop(mcp, visitor);
   refuseInDemo(visitor);
   await update(mcp, "vendors", shop.id, input);
+  // A declined shop that changed its details asks for a second look.
+  const ruling = rulingOn(await rulingsOf(mcp, EVERYBODY), "maker", shop.slug);
+  if (ruling?.state === "declined") await update(mcp, RECORDS, ruling.id, { state: "review" });
   return { ...shop, ...input };
 }
 

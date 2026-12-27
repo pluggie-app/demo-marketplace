@@ -4,6 +4,11 @@ import type { Side } from "./disputes.ts";
 import type { Mcp } from "./mcp.ts";
 import { PRODUCTS, SHIPPING_CENTS, CURRENCY, VENDORS, skusOf } from "./model.ts";
 import { parcelData, splitByMaker, type OrderLine } from "./orders.ts";
+import type { ReportReason } from "./moderation-list.ts";
+import { newReport } from "./moderation.ts";
+import { createRecord } from "./records.ts";
+import type { Review } from "./reviews.ts";
+import { reviewKey, rulingRef, type Application } from "./rulings.ts";
 import type { ShipTo } from "./shopper.ts";
 import { anything, findOne } from "./store.ts";
 import { artOf } from "./art.ts";
@@ -463,6 +468,7 @@ export function staffOps(id: string, now: number): Op[] {
       "Over the three-day promise. Ask Ember Lane for a date before offering a refund.",
       0.6,
     ),
+    ...moderation(id, now),
     ...SAMPLE_DISPUTES.flatMap(dispute),
     ...dispute({ ...LAMP, refund: refundKey }),
     add("refunds", {
@@ -482,12 +488,146 @@ export function staffOps(id: string, now: number): Op[] {
   ];
 }
 
+/** Shops asking to join, and things shoppers reported. */
+const APPLICANTS: readonly (Application & { slug: string; age: number })[] = [
+  {
+    slug: "moss-and-mortar",
+    age: 0.4,
+    name: "Moss & Mortar",
+    applicant: "Kit Sample",
+    craft: "Ceramics",
+    city: "Asheville",
+    tagline: "Planters cast by hand from lime and sand",
+    about:
+      "I cast each planter in a mould I carve myself, then cure it for three weeks. Two sizes, four colours.",
+    pieces: [
+      { title: "Low planter", price: 4200 },
+      { title: "Window planter", price: 6400 },
+      { title: "Seedling pot, set of three", price: 2800 },
+    ],
+  },
+  {
+    slug: "northlight-weavers",
+    age: 1.3,
+    name: "Northlight Weavers",
+    applicant: "Lou Sample",
+    craft: "Textiles",
+    city: "Duluth",
+    tagline: "Undyed wool scarves from a floor loom",
+    about: "Two of us weave scarves from the wool of one farm. We leave the colour as the sheep made it.",
+    pieces: [
+      { title: "Ribbed scarf", price: 7800 },
+      { title: "Shawl", price: 12_400 },
+    ],
+  },
+  {
+    slug: "brightside-prints",
+    age: 2.6,
+    name: "Brightside Prints",
+    applicant: "Max Sample",
+    craft: "Stationery",
+    city: "Tucson",
+    tagline: "Posters and cards, printed on demand",
+    about: "We sell many designs. A printing company prints and posts them for us.",
+    pieces: [{ title: "Quote poster", price: 1900 }],
+  },
+];
+
+function moderation(id: string, now: number): Op[] {
+  const at = (age: number): number => Math.round(now - age * DAY);
+  const report = (
+    kind: "piece" | "review",
+    target: string,
+    handle: string,
+    words: string,
+    reason: ReportReason,
+    text: string,
+    buyer: number,
+    age: number,
+  ): Op => {
+    const piece = PRODUCTS.find((p) => p.handle === handle);
+    return createRecord(
+      newReport(
+        { id: buyerId(id, buyer), name: BUYERS[buyer - 1]?.name ?? "" },
+        target,
+        {
+          kind,
+          handle,
+          title: piece?.title ?? handle,
+          words: words || (piece?.description ?? ""),
+          maker: VENDORS.find((v) => v.slug === piece?.vendor)?.name ?? "",
+          reason,
+          text,
+        },
+        at(age),
+      ),
+    );
+  };
+  // Order 16 of the marketplace: Jonas Sample's four mugs, delivered.
+  const reviewer = buyerId(id, 10);
+  const review: Pick<Review, "handle" | "customer"> = { handle: "harbour-mug", customer: reviewer };
+  return [
+    add("reviews", {
+      ...review,
+      name: "Jonas Sample",
+      rating: 1,
+      title: "Do not bother",
+      body: "The potter is an idiot and so is anybody who buys this.",
+      order_number: `LH-${tagOf(id)}16`,
+    }),
+    report(
+      "review",
+      reviewKey(review),
+      review.handle,
+      "Do not bother. The potter is an idiot and so is anybody who buys this.",
+      "rude",
+      "This insults the maker and says nothing about the mug.",
+      4,
+      0.8,
+    ),
+    ...APPLICANTS.map(({ slug, age, ...application }) =>
+      createRecord({
+        record: "ruling",
+        ref: rulingRef(id, "maker", slug),
+        customer: id,
+        target: slug,
+        state: "review",
+        author: application.applicant,
+        role: "maker",
+        text: "Asked to sell on Loomhaven",
+        details: { kind: "maker", application },
+        at: at(age),
+      }),
+    ),
+    report(
+      "piece",
+      "ridge-vase",
+      "ridge-vase",
+      "",
+      "copied",
+      "I have seen the same vase in another shop, with the same photo.",
+      9,
+      0.3,
+    ),
+    report(
+      "piece",
+      "dusk-taper",
+      "dusk-taper",
+      "",
+      "unsafe",
+      "The candle leans in the holder that is shown.",
+      1,
+      1.1,
+    ),
+  ];
+}
+
 const BATCH = 25;
 
 /** Written once, the first time a visit enters as staff; every time after that finds it there. */
-export async function startStaffDemo(mcp: Mcp, id: string): Promise<void> {
+export async function startStaffDemo(mcp: Mcp, id: string): Promise<boolean> {
   const first = await findOne(mcp, "orders", z.object({}).loose(), "number", `LH-${tagOf(id)}01`);
-  if (first) return;
+  if (first) return false;
   // The visit's own start, so a repeated write carries the same rows.
   const ops = staffOps(id, startedAt(id));
   const batches = Array.from({ length: Math.ceil(ops.length / BATCH) }, (_, i) =>
@@ -496,4 +636,5 @@ export async function startStaffDemo(mcp: Mcp, id: string): Promise<void> {
   // The first batch holds the order looked for above, so it goes last: a cut-off start begins again.
   for (const [i, batch] of [...batches.entries()].reverse())
     await mcp.call("transact", { ops: batch, idempotencyKey: `staff-${id}-${i}` }, anything);
+  return true;
 }

@@ -3,6 +3,7 @@ import { ShopError } from "./errors.ts";
 import { isConflict, type Mcp } from "./mcp.ts";
 import { listOrders } from "./orders.ts";
 import { create, find, type Where } from "./store.ts";
+import { inVisit } from "./staff.ts";
 import { isDemo } from "./visitor.ts";
 
 export const reviewInput = z.object({
@@ -53,7 +54,10 @@ const isTest = (customer: string): boolean => customer.endsWith("@example.test")
 /** What a demo visitor or a test run writes only its author can read. */
 export function visibleTo(reviews: readonly Review[], viewer: string | undefined): Review[] {
   return reviews.filter(
-    (r) => r.customer === viewer || !(isDemo(r.customer) || isTest(r.customer)),
+    (r) =>
+      r.customer === viewer ||
+      (viewer !== undefined && isDemo(viewer) && inVisit(viewer, r.customer)) ||
+      !(isDemo(r.customer) || isTest(r.customer)),
   );
 }
 

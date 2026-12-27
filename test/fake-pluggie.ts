@@ -21,6 +21,7 @@ const UNIQUE: Record<string, string> = {
   staff: "user",
   refunds: "key",
   disputes: "ref",
+  order_notes: "ref",
   pages: "slug",
 };
 
@@ -94,7 +95,7 @@ export function createFakePluggie(environment = "env") {
   };
   const checkUnique = (collection: string, data: Data): void => {
     const field = UNIQUE[collection];
-    if (field && rows(collection).some((e) => e.data[field] === data[field]))
+    if (field && data[field] !== undefined && rows(collection).some((e) => e.data[field] === data[field]))
       throw new Refusal(`E_CONFLICT ${field} already exists`);
   };
   const add = (collection: string, data: Data): Entry => {
