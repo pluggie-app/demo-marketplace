@@ -66,6 +66,8 @@ const logSchema = z.object({
   at: z.number(),
 });
 
+export type Area = "orders" | "disputes" | "makers" | "reports";
+
 /** One line of the trail, as the page shows it. */
 export interface LogLine {
   id: string;
@@ -73,6 +75,7 @@ export interface LogLine {
   actor: string;
   role: StaffRole;
   action: string;
+  area: Area;
   subject: string;
   /** Where the thing it was done to can be seen, or empty. */
   href: string;
@@ -86,14 +89,19 @@ const shown = (name: string, value: unknown): string => {
   if (typeof value === "number") return isMoney(name) ? formatMoney(value) : String(value);
   const words = typeof value === "string" ? value : JSON.stringify(value);
   // A key such as waiting_maker is not a word people use.
-  return /^[a-z]+_[a-z_]+$/.test(words) ? words.replaceAll("_", " ") : words;
+  return words.replace(/^waiting_(buyer|maker)$/, "waiting for the $1");
 };
 
-const hrefOf = (action: string, subject: string): string => {
-  if (action.startsWith("maker.")) return `/staff/makers/${subject}`;
-  if (action.startsWith("report.")) return "/staff/reports?view=decided";
-  return `/staff/${action.startsWith("dispute.") ? "disputes" : "orders"}/${subject}`;
-};
+const areaOf = (action: string): Area =>
+  action.startsWith("maker.")
+    ? "makers"
+    : action.startsWith("report.")
+      ? "reports"
+      : action.startsWith("dispute.")
+        ? "disputes"
+        : "orders";
+const hrefOf = (area: Area, subject: string): string =>
+  area === "reports" ? "/staff/reports?view=decided" : `/staff/${area}/${subject}`;
 
 /** The newest lines first; a demo role reads only what was done in its own visit. */
 export async function trail(mcp: Mcp, staff: Staff): Promise<LogLine[]> {
@@ -113,9 +121,10 @@ export async function trail(mcp: Mcp, staff: Staff): Promise<LogLine[]> {
         actor: r.actor,
         role: r.role,
         action: isAction(r.action) ? ACTIONS[r.action] : r.action,
+        area: areaOf(r.action),
         subject: r.subject,
-        href: hrefOf(r.action, r.subject),
-        changes: [...new Set([...Object.keys(before), ...Object.keys(after)])].map((name) => ({
+        href: hrefOf(areaOf(r.action), r.subject),
+        changes: Object.keys(after).map((name) => ({
           name,
           before: shown(name, before[name]),
           after: shown(name, after[name]),

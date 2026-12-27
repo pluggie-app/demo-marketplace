@@ -689,3 +689,36 @@ body[data-area="staff"] main {
     visibility: hidden;
   }
 }
+
+.audit-grid td {
+  vertical-align: top;
+}
+.audit-grid td:nth-child(-n + 2) {
+  white-space: nowrap;
+}
+.change {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0;
+}
+.change > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+}
+.change ins {
+  overflow-wrap: anywhere;
+}
+.change dt {
+  color: var(--muted);
+}
+.change dt::first-letter {
+  text-transform: uppercase;
+}
+.change dd {
+  margin: 0;
+}
+.change ins {
+  font-weight: 600;
+  text-decoration: none;
+}

@@ -16,6 +16,7 @@ const LINKS: readonly { href: string; label: string; needs: Permission }[] = [
   { href: "/staff/makers", label: "Makers", needs: "makers.read" },
   { href: "/staff/reports", label: "Reports", needs: "reports.decide" },
   { href: "/staff/finance", label: "Finance", needs: "finance.read" },
+  { href: "/staff/audit", label: "Audit trail", needs: "audit.read" },
 ];
 
 const when = new Intl.DateTimeFormat("en-US", {

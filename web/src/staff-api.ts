@@ -11,6 +11,7 @@ import {
   staffMessageInput,
   writeAsStaff,
 } from "../../src/disputes.ts";
+import { trail } from "../../src/audit.ts";
 import { books, periodInput } from "../../src/finance.ts";
 import { overview } from "../../src/overview.ts";
 import {
@@ -59,6 +60,7 @@ const reports = async (ask: Ask, staff: Staff): Promise<Response> =>
 
 export const STAFF_ROUTES: readonly Endpoint[] = [
   staffOnly("GET", "/overview", async (ask, staff) => json(await overview(ask.mcp, staff))),
+  staffOnly("GET", "/audit", async (ask, staff) => json({ lines: await trail(ask.mcp, staff) })),
   staffOnly("GET", "/finance", async (ask, staff) => {
     const period = periodInput.parse(new URL(ask.request.url).searchParams.get("days"));
     return json(await books(ask.mcp, staff, period));
