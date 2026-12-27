@@ -29,6 +29,7 @@ export async function find<S extends z.ZodType<object>>(
   schema: S,
   where: readonly Filter[] = [],
   limit = 1000,
+  orderBy?: { field: string; dir: "asc" | "desc" },
 ): Promise<Row<z.infer<S>>[]> {
   const out: Row<z.infer<S>>[] = [];
   let cursor: string | undefined;
@@ -40,6 +41,7 @@ export async function find<S extends z.ZodType<object>>(
         where,
         limit: Math.min(PAGE, limit - out.length),
         ...(cursor ? { cursor } : {}),
+        ...(orderBy ? { orderBy } : {}),
       },
       entriesSchema,
     );

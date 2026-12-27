@@ -42,7 +42,4 @@ export function isOldVisit(id: string, now: number): boolean {
   if (!isDemo(id) && !isGuest(id)) return false;
   return startedAt(id) < keptSince(id, now);
 }
-/** Ids of one kind sort by their start, so every id below this one is old. */
-export const oldBefore = (kind: string, now: number): string =>
-  `${kind}${keptSince(kind, now).toString(36)}`;
 export const isMakerDemo = (v: Visitor): boolean => v.kind === "demo-maker";

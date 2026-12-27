@@ -48,9 +48,7 @@ function holds(data: Data, condition: unknown): boolean {
   if (w.op === "eq") return have === w.value;
   if (w.op === "exists") return (have !== undefined) === w.value;
   if (w.op === "lt")
-    return typeof w.value === "string"
-      ? typeof have === "string" && have < w.value
-      : typeof have === "number" && have < z.number().parse(w.value);
+    return typeof have === "number" && have < z.number().parse(w.value);
   if (w.op === "lte") return typeof have === "number" && have <= z.number().parse(w.value);
   if (w.op === "startsWith") return typeof have === "string" && have.startsWith(text(w.value));
   if (w.op === "in") return z.array(z.unknown()).parse(w.value).includes(have);
@@ -58,6 +56,14 @@ function holds(data: Data, condition: unknown): boolean {
 }
 const matches = (data: Data, conditions: unknown): boolean =>
   z.array(z.unknown()).parse(conditions ?? []).every((c) => holds(data, c));
+
+const order = z.object({ field: z.string(), dir: z.enum(["asc", "desc"]) }).optional();
+function by(input: unknown): (a: { data: Record<string, unknown> }, b: { data: Record<string, unknown> }) => number {
+  const o = order.parse(input);
+  if (!o) return () => 0;
+  const sign = o.dir === "asc" ? 1 : -1;
+  return (a, b) => sign * String(a.data[o.field]).localeCompare(String(b.data[o.field]));
+}
 
 export function createFakePluggie(environment = "env") {
   const entries = new Map<string, Entry[]>();
@@ -120,6 +126,7 @@ export function createFakePluggie(environment = "env") {
     query_entries: (a) => ({
       entries: rows(a.collection)
         .filter((e) => matches(e.data, a.where))
+        .sort(by(a.orderBy))
         .slice(0, z.number().parse(a.limit ?? 50)),
       nextCursor: null,
     }),

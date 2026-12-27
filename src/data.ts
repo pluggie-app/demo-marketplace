@@ -18,7 +18,7 @@ import {
 } from "./model.ts";
 import { PAGES } from "./pages.ts";
 import { anything, find, findOne, update } from "./store.ts";
-import { isOldVisit, oldBefore, newDemoId } from "./visitor.ts";
+import { isOldVisit, newDemoId } from "./visitor.ts";
 
 /** The shop's own data, written in small steps that are safe to repeat. */
 
@@ -311,11 +311,10 @@ export async function tidy(mcp: Mcp, now = Date.now()): Promise<string> {
       mcp,
       collection,
       ownedRow,
-      [
-        { field: "customer", op: "startsWith", value: prefix },
-        { field: "customer", op: "lt", value: oldBefore(prefix, now) },
-      ],
+      [{ field: "customer", op: "startsWith", value: prefix }],
       100,
+      // The id starts with the time of the visit, so the oldest come first.
+      { field: "customer", dir: "asc" },
     );
     for (const r of rows)
       if (isOldVisit(r.customer, now)) old.push({ op: "delete", collection, id: r.id });
