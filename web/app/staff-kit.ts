@@ -19,6 +19,10 @@ const LINKS: readonly { href: string; label: string; needs: Permission }[] = [
   { href: "/staff/audit", label: "Audit trail", needs: "audit.read" },
 ];
 
+/** Whether the address is this section or a page inside it; every section is inside the overview's. */
+const isAt = (href: string, path: string): boolean =>
+  path === href || (href !== "/staff" && path.startsWith(`${href}/`));
+
 const when = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
@@ -39,9 +43,7 @@ const frame = (visit: Visit, staff: Staff, title: string, body: Html, actions?: 
       <nav aria-label="Staff">
         ${LINKS.filter((l) => staff.may.includes(l.needs)).map(
           (l) =>
-            html`<a
-              href="${l.href}"
-              ${visit.path === l.href || visit.path.startsWith(`${l.href}/`) && l.href !== "/staff" ? "aria-current=page" : ""}
+            html`<a href="${l.href}" ${isAt(l.href, visit.path) ? "aria-current=page" : ""}
               >${l.label}</a
             >`,
         )}
@@ -76,7 +78,7 @@ export function desk(
         body: html`<h1 class="sr">Staff</h1>
           ${empty("This is the staff area", "Your account does not work at Loomhaven. In the demo you can enter as staff.", { href: "/demo", label: "Try the demo" })}`,
       };
-    const here = LINKS.find((l) => l.href === visit.path);
+    const here = LINKS.find((l) => isAt(l.href, visit.path));
     if (here && !staff.may.includes(here.needs))
       return {
         title,
@@ -86,7 +88,7 @@ export function desk(
           title,
           empty(
             "Your role does not include this",
-            `A ${staff.roleName.toLowerCase()} does not work with ${title.toLowerCase()}.`,
+            `You are here as ${staff.roleName.toLowerCase()}. Another role works with this page.`,
             { href: "/staff", label: "Go to the overview" },
           ),
         ),

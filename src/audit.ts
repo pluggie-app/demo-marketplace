@@ -1,7 +1,16 @@
 import { z } from "zod";
 import type { Mcp } from "./mcp.ts";
 import { formatMoney } from "./model.ts";
-import { allow, inScope, scopeFilter, STAFF_ROLES, type Staff, type StaffRole } from "./staff.ts";
+import {
+  allow,
+  can,
+  inScope,
+  scopeFilter,
+  STAFF_ROLES,
+  type Permission,
+  type Staff,
+  type StaffRole,
+} from "./staff.ts";
 import { find } from "./store.ts";
 
 /** One line of the audit trail for each staff action, written in the same transaction as the action. */
@@ -77,7 +86,7 @@ export interface LogLine {
   action: string;
   area: Area;
   subject: string;
-  /** Where the thing it was done to can be seen, or empty. */
+  /** Where the thing it was done to can be seen; empty when the role may not open it. */
   href: string;
   changes: { name: string; before: string; after: string }[];
   reason: string;
@@ -100,8 +109,18 @@ const areaOf = (action: string): Area =>
       : action.startsWith("dispute.")
         ? "disputes"
         : "orders";
-const hrefOf = (area: Area, subject: string): string =>
-  area === "reports" ? "/staff/reports?view=decided" : `/staff/${area}/${subject}`;
+const OPENS: Record<Area, Permission> = {
+  orders: "orders.read",
+  disputes: "disputes.read",
+  makers: "makers.read",
+  reports: "reports.decide",
+};
+const hrefOf = (staff: Staff, area: Area, subject: string): string =>
+  !can(staff.role, OPENS[area])
+    ? ""
+    : area === "reports"
+      ? "/staff/reports?view=decided"
+      : `/staff/${area}/${subject}`;
 
 /** The newest lines first; a demo role reads only what was done in its own visit. */
 export async function trail(mcp: Mcp, staff: Staff): Promise<LogLine[]> {
@@ -123,7 +142,7 @@ export async function trail(mcp: Mcp, staff: Staff): Promise<LogLine[]> {
         action: isAction(r.action) ? ACTIONS[r.action] : r.action,
         area: areaOf(r.action),
         subject: r.subject,
-        href: hrefOf(areaOf(r.action), r.subject),
+        href: hrefOf(staff, areaOf(r.action), r.subject),
         changes: Object.keys(after).map((name) => ({
           name,
           before: shown(name, before[name]),

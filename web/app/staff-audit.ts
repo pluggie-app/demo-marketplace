@@ -26,7 +26,9 @@ const row = (l: LogLine): Html =>
     <td data-label="When">${moment(l.at)}</td>
     <td data-label="Who">${l.actor}</td>
     <td data-label="What"><b>${l.action}</b></td>
-    <th scope="row" data-label="On"><a href="${l.href}">${l.subject}</a></th>
+    <th scope="row" data-label="On">
+      ${l.href ? html`<a href="${l.href}">${l.subject}</a>` : l.subject}
+    </th>
     <td data-label="Change">
       <dl class="change">${l.changes.filter((c) => c.before !== c.after).map(change)}</dl>
     </td>
