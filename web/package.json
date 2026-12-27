@@ -5,7 +5,8 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "deploy": "cf deploy"
+    "build": "node scripts/build.mjs",
+    "deploy": "npm run build && cf deploy"
   },
   "devDependencies": {
     "cf": "latest",

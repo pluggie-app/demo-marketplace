@@ -4,3 +4,8 @@ node_modules/
 .wrangler/
 .secrets
 .local/
+web/public/app.js
+web/public/app.css
+web/public/theme.js
+web/public/fonts/
+.claude/

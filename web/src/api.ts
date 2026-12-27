@@ -1,0 +1,512 @@
+import { z } from "zod";
+import { productOf, productVariants, quote } from "../../src/catalogue.ts";
+import { eraseOwned } from "../../src/data.ts";
+import { DEMO_NAME, startDemo } from "../../src/demo.ts";
+import { ShopError } from "../../src/errors.ts";
+import { signInInput, signUpInput, type Account, type Identity } from "../../src/identity.ts";
+import {
+  addProduct,
+  earnings,
+  editProductInput,
+  newProductInput,
+  openShop,
+  openShopInput,
+  requireShop,
+  retireProduct,
+  saveProduct,
+  saveShopDetails,
+  saveStock,
+  shipInput,
+  shipParcel,
+  shopDetailsInput,
+  shopOf,
+  shopParcels,
+  shopProduct,
+  shopProducts,
+  stockInput,
+} from "../../src/makers.ts";
+import type { Mcp } from "../../src/mcp.ts";
+import { MAX_QTY, SHIPPING_CENTS, TEST_CARDS } from "../../src/model.ts";
+import { confirmArrival, getOrder, listOrders, placeOrder } from "../../src/orders.ts";
+import { addReview, ratingSummary, reviewInput, visibleTo } from "../../src/reviews.ts";
+import { SESSION_SECONDS, signSession } from "../../src/session.ts";
+import {
+  addAddress,
+  addToCart,
+  adopt,
+  getCart,
+  getWishlist,
+  lineSchema,
+  listAddresses,
+  makeDefault,
+  removeAddress,
+  saveCart,
+  setWish,
+  shipToSchema,
+  type Line,
+} from "../../src/shopper.ts";
+import { isDemo, newDemoId, newGuestId, type Visitor } from "../../src/visitor.ts";
+import { matchPath } from "../shared/routes.ts";
+import { json, readBody, setCookie } from "./http.ts";
+import type { Inbox } from "./pluggie/inbox.ts";
+import { contentPage, publicData, type WaitUntil } from "./public-data.ts";
+
+/** The browser's API. Every handler starts from the visitor the signed cookie names. */
+
+export const SESSION_COOKIE = "lh_session";
+export const REFRESH_COOKIE = "lh_refresh";
+
+export interface Services {
+  mcp: Mcp;
+  identity: Identity;
+  inbox(userId: string): Inbox;
+  sendContact(answers: { name: string; email: string; message: string }): Promise<void>;
+  sessionSecret: string;
+  secureCookies: boolean;
+  waitUntil: WaitUntil;
+}
+
+export interface Ask extends Services {
+  request: Request;
+  visitor: Visitor | null;
+  refreshToken: string | undefined;
+  params: Record<string, string>;
+}
+type Handler = (ask: Ask) => Promise<Response>;
+
+const cookie = (ask: Ask, name: string, value: string, seconds: number): string =>
+  setCookie(name, value, seconds, ask.secureCookies);
+
+async function sessionCookie(ask: Ask, visitor: Omit<Visitor, "exp">): Promise<string> {
+  const exp = Math.floor(Date.now() / 1000) + SESSION_SECONDS;
+  const value = await signSession(ask.sessionSecret, { ...visitor, exp });
+  return cookie(ask, SESSION_COOKIE, value, SESSION_SECONDS);
+}
+
+const param = (ask: Ask, name: string): string => {
+  const value = ask.params[name];
+  if (value === undefined) throw new Error(`route has no :${name}`);
+  return value;
+};
+
+/** Somebody with an account, or a demo visitor. */
+function shopper(ask: Ask): Visitor {
+  if (!ask.visitor || ask.visitor.kind === "guest")
+    throw new ShopError("sign_in", "Sign in to continue.");
+  return ask.visitor;
+}
+
+/** The visitor, or a new guest whose cart lives under an id of their own. */
+async function anyone(ask: Ask): Promise<{ id: string; cookies: string[] }> {
+  if (ask.visitor) return { id: ask.visitor.id, cookies: [] };
+  const id = newGuestId();
+  return { id, cookies: [await sessionCookie(ask, { id, kind: "guest", name: "", email: "" })] };
+}
+
+const read = (ask: Ask) => publicData.get(ask.mcp, ask.waitUntil);
+
+async function priced(ask: Ask, lines: readonly Line[]) {
+  const { catalogue } = await read(ask);
+  const q = await quote(ask.mcp, catalogue, lines);
+  const shipping = q.lines.length > 0 ? SHIPPING_CENTS : 0;
+  return { ...q, shipping, total: q.subtotal + shipping };
+}
+
+async function describe(mcp: Mcp, visitor: Visitor | null) {
+  if (!visitor) return { visitor: null, cart: [], wishes: [], shop: null };
+  const [cart, wishes, shop] = await Promise.all([
+    getCart(mcp, visitor.id),
+    getWishlist(mcp, visitor.id),
+    shopOf(mcp, visitor),
+  ]);
+  return {
+    visitor:
+      visitor.kind === "guest"
+        ? null
+        : { kind: visitor.kind, name: visitor.name, email: visitor.email },
+    cart,
+    wishes,
+    shop: shop && { slug: shop.slug, name: shop.name, status: shop.status },
+  };
+}
+
+async function enter(ask: Ask, account: Account): Promise<Response> {
+  const visitor = {
+    id: account.id,
+    kind: "user" as const,
+    name: account.name,
+    email: account.email,
+  };
+  const before = ask.visitor;
+  if (before && (before.kind === "guest" || isDemo(before.id)))
+    await adopt(ask.mcp, before.id, account.id);
+  return json(await describe(ask.mcp, { ...visitor, exp: 0 }), 200, [
+    await sessionCookie(ask, visitor),
+    cookie(ask, REFRESH_COOKIE, account.refreshToken, SESSION_SECONDS),
+  ]);
+}
+
+const cartLine = lineSchema.extend({ qty: z.number().int().min(0).max(MAX_QTY) });
+const checkoutInput = z.object({
+  shipTo: shipToSchema,
+  card: z.enum(TEST_CARDS, "Choose a test card"),
+  key: z.uuid(),
+  saveAddress: z.boolean().default(false),
+});
+const contactInput = z.object({
+  name: z.string().trim().min(1, "Tell us your name").max(100),
+  email: z.email("That e-mail address looks incomplete").max(320),
+  message: z.string().trim().min(1, "Write a message").max(2000),
+});
+
+const ROUTES: readonly [method: string, path: string, handler: Handler][] = [
+  ["GET", "/me", async (ask) => json(await describe(ask.mcp, ask.visitor))],
+
+  [
+    "GET",
+    "/catalogue",
+    async (ask) => {
+      const { catalogue, reviews } = await read(ask);
+      const ratings = ratingSummary(visibleTo(reviews, ask.visitor?.id));
+      return json({
+        products: catalogue.products.map((p) => ({ ...p, rating: ratings.get(p.handle) ?? null })),
+        vendors: catalogue.vendors,
+      });
+    },
+  ],
+  [
+    "GET",
+    "/products/:handle",
+    async (ask) => {
+      const { catalogue, reviews } = await read(ask);
+      const handle = param(ask, "handle");
+      const product = productOf(catalogue, handle);
+      const own = visibleTo(reviews, ask.visitor?.id).filter((r) => r.handle === handle);
+      return json({
+        product,
+        variants: await productVariants(ask.mcp, product),
+        rating: ratingSummary(own).get(handle) ?? null,
+        reviews: own.map(({ customer, ...r }) => ({ ...r, mine: customer === ask.visitor?.id })),
+      });
+    },
+  ],
+  [
+    "GET",
+    "/pages/:slug",
+    async (ask) => {
+      const page = await contentPage(ask.mcp, `/${param(ask, "slug")}`, ask.waitUntil);
+      if (!page) throw new ShopError("not_found", "There is no such page.");
+      return json(page);
+    },
+  ],
+
+  [
+    "GET",
+    "/cart",
+    async (ask) =>
+      json(await priced(ask, ask.visitor ? await getCart(ask.mcp, ask.visitor.id) : [])),
+  ],
+  [
+    "POST",
+    "/cart",
+    async (ask) => {
+      const line = await readBody(ask.request, lineSchema);
+      const { catalogue } = await read(ask);
+      if (!catalogue.products.some((p) => p.skus.some((s) => s.code === line.sku)))
+        throw new ShopError("not_found", "That piece is no longer on sale.");
+      const { id, cookies } = await anyone(ask);
+      return json({ cart: await addToCart(ask.mcp, id, line) }, 200, cookies);
+    },
+  ],
+  [
+    "PUT",
+    "/cart",
+    async (ask) => {
+      const line = await readBody(ask.request, cartLine);
+      const { id, cookies } = await anyone(ask);
+      const lines = (await getCart(ask.mcp, id))
+        .map((l) => (l.sku === line.sku ? line : l))
+        .filter((l) => l.qty > 0);
+      await saveCart(ask.mcp, id, lines);
+      return json(await priced(ask, lines), 200, cookies);
+    },
+  ],
+  [
+    "PUT",
+    "/wishlist/:handle",
+    async (ask) => {
+      const { on } = await readBody(ask.request, z.object({ on: z.boolean() }));
+      const handle = param(ask, "handle");
+      if (on) productOf((await read(ask)).catalogue, handle);
+      const { id, cookies } = await anyone(ask);
+      return json({ wishes: await setWish(ask.mcp, id, handle, on) }, 200, cookies);
+    },
+  ],
+
+  [
+    "POST",
+    "/sign-up",
+    async (ask) =>
+      enter(ask, await ask.identity.signUp(await readBody(ask.request, signUpInput))),
+  ],
+  [
+    "POST",
+    "/sign-in",
+    async (ask) =>
+      enter(ask, await ask.identity.signIn(await readBody(ask.request, signInInput))),
+  ],
+  [
+    "POST",
+    "/sign-out",
+    async (ask) => {
+      if (ask.refreshToken)
+        ask.waitUntil(
+          ask.identity
+            .signOut(ask.refreshToken)
+            .catch((err: unknown) =>
+              console.error(
+                JSON.stringify({ level: "error", step: "sign-out", detail: String(err) }),
+              ),
+            ),
+        );
+      return json({ ok: true }, 200, [
+        cookie(ask, SESSION_COOKIE, "", 0),
+        cookie(ask, REFRESH_COOKIE, "", 0),
+      ]);
+    },
+  ],
+  [
+    "POST",
+    "/demo",
+    async (ask) => {
+      const { as } = await readBody(ask.request, z.object({ as: z.enum(["shopper", "maker"]) }));
+      if (ask.visitor?.kind === "user")
+        throw new ShopError("conflict", "Sign out first, then try the demo.");
+      const again = ask.visitor && isDemo(ask.visitor.id) ? ask.visitor.id : null;
+      const id = again ?? newDemoId();
+      if (!again) {
+        await startDemo(ask.mcp, id);
+        if (ask.visitor) await adopt(ask.mcp, ask.visitor.id, id);
+      }
+      const visitor = {
+        id,
+        kind: as === "maker" ? ("demo-maker" as const) : ("demo-shopper" as const),
+        name: as === "maker" ? "Sample maker" : DEMO_NAME,
+        email: "",
+      };
+      return json(await describe(ask.mcp, { ...visitor, exp: 0 }), 200, [
+        await sessionCookie(ask, visitor),
+      ]);
+    },
+  ],
+  [
+    "DELETE",
+    "/account",
+    async (ask) => {
+      const me = shopper(ask);
+      if (me.kind !== "user") throw new ShopError("forbidden", "The demo has no account to delete.");
+      if (await shopOf(ask.mcp, me))
+        throw new ShopError("conflict", "You run a shop. Write to us to close it first.");
+      await ask.identity.remove(me.id);
+      await eraseOwned(ask.mcp, me.id, ["carts", "wishlists", "addresses"]);
+      return json({ ok: true }, 200, [
+        cookie(ask, SESSION_COOKIE, "", 0),
+        cookie(ask, REFRESH_COOKIE, "", 0),
+      ]);
+    },
+  ],
+
+  ["GET", "/addresses", async (ask) => json(await listAddresses(ask.mcp, shopper(ask).id))],
+  [
+    "POST",
+    "/addresses",
+    async (ask) =>
+      json(
+        await addAddress(ask.mcp, shopper(ask).id, await readBody(ask.request, shipToSchema)),
+      ),
+  ],
+  [
+    "DELETE",
+    "/addresses/:id",
+    async (ask) => json(await removeAddress(ask.mcp, shopper(ask).id, param(ask, "id"))),
+  ],
+  [
+    "POST",
+    "/addresses/:id/default",
+    async (ask) => json(await makeDefault(ask.mcp, shopper(ask).id, param(ask, "id"))),
+  ],
+
+  [
+    "POST",
+    "/checkout",
+    async (ask) => {
+      const me = shopper(ask);
+      const input = await readBody(ask.request, checkoutInput);
+      const { catalogue } = await read(ask);
+      const order = await placeOrder(ask.mcp, catalogue, {
+        ...input,
+        shopper: me.id,
+        name: me.name,
+      });
+      if (input.saveAddress) await addAddress(ask.mcp, me.id, input.shipTo);
+      return json(order);
+    },
+  ],
+  ["GET", "/orders", async (ask) => json(await listOrders(ask.mcp, shopper(ask).id))],
+  [
+    "GET",
+    "/orders/:number",
+    async (ask) => {
+      const me = shopper(ask);
+      const [order, { reviews }] = await Promise.all([
+        getOrder(ask.mcp, me.id, param(ask, "number")),
+        read(ask),
+      ]);
+      const reviewed = reviews.filter((r) => r.customer === me.id).map((r) => r.handle);
+      return json({ ...order, reviewed });
+    },
+  ],
+  [
+    "POST",
+    "/orders/:number/parcels/:id/arrived",
+    async (ask) =>
+      json(
+        await confirmArrival(ask.mcp, shopper(ask).id, param(ask, "number"), param(ask, "id")),
+      ),
+  ],
+  [
+    "POST",
+    "/reviews",
+    async (ask) => {
+      const me = shopper(ask);
+      const review = await addReview(
+        ask.mcp,
+        me.id,
+        me.name,
+        await readBody(ask.request, reviewInput),
+      );
+      publicData.forget();
+      const { customer: _customer, ...rest } = review;
+      return json({ ...rest, mine: true });
+    },
+  ],
+  [
+    "GET",
+    "/messages",
+    async (ask) => {
+      const inbox = ask.inbox(shopper(ask).id);
+      const page = await inbox.list({ limit: 30 });
+      if (page.unread > 0) ask.waitUntil(inbox.markAllRead());
+      return json(page.items);
+    },
+  ],
+  [
+    "POST",
+    "/contact",
+    async (ask) => {
+      await ask.sendContact(await readBody(ask.request, contactInput));
+      return json({ ok: true });
+    },
+  ],
+
+  [
+    "POST",
+    "/workspace/shop",
+    async (ask) =>
+      json(await openShop(ask.mcp, shopper(ask), await readBody(ask.request, openShopInput))),
+  ],
+  [
+    "PUT",
+    "/workspace/shop",
+    async (ask) => {
+      const input = await readBody(ask.request, shopDetailsInput);
+      const shop = await saveShopDetails(ask.mcp, shopper(ask), input);
+      publicData.forget();
+      return json(shop);
+    },
+  ],
+  [
+    "GET",
+    "/workspace",
+    async (ask) => {
+      const me = shopper(ask);
+      const shop = await requireShop(ask.mcp, me);
+      const [products, parcels] = await Promise.all([
+        shopProducts(ask.mcp, shop),
+        shopParcels(ask.mcp, me, shop),
+      ]);
+      return json({ shop, products, parcels, earnings: earnings(parcels) });
+    },
+  ],
+  [
+    "GET",
+    "/workspace/pieces/:handle",
+    async (ask) => {
+      const { product, variants } = await shopProduct(
+        ask.mcp,
+        shopper(ask),
+        param(ask, "handle"),
+      );
+      return json({ product, variants });
+    },
+  ],
+  [
+    "POST",
+    "/workspace/pieces",
+    async (ask) => {
+      const input = await readBody(ask.request, newProductInput);
+      const handle = await addProduct(ask.mcp, shopper(ask), input);
+      publicData.forget();
+      return json({ handle });
+    },
+  ],
+  [
+    "PUT",
+    "/workspace/pieces/:handle",
+    async (ask) => {
+      const input = await readBody(ask.request, editProductInput);
+      await saveProduct(ask.mcp, shopper(ask), param(ask, "handle"), input);
+      publicData.forget();
+      return json({ ok: true });
+    },
+  ],
+  [
+    "DELETE",
+    "/workspace/pieces/:handle",
+    async (ask) => {
+      await retireProduct(ask.mcp, shopper(ask), param(ask, "handle"));
+      publicData.forget();
+      return json({ ok: true });
+    },
+  ],
+  [
+    "PUT",
+    "/workspace/pieces/:handle/stock",
+    async (ask) => {
+      const input = await readBody(ask.request, stockInput);
+      const variants = await saveStock(ask.mcp, shopper(ask), param(ask, "handle"), input);
+      publicData.forget();
+      return json({ variants });
+    },
+  ],
+  [
+    "POST",
+    "/workspace/parcels/:id/sent",
+    async (ask) => {
+      const input = await readBody(ask.request, shipInput);
+      return json(await shipParcel(ask.mcp, shopper(ask), param(ask, "id"), input));
+    },
+  ],
+];
+
+export async function answer(path: string, ask: Omit<Ask, "params">): Promise<Response> {
+  let known = false;
+  for (const [method, pattern, handler] of ROUTES) {
+    const params = matchPath(pattern, path);
+    if (!params) continue;
+    known = true;
+    if (method === ask.request.method) return handler({ ...ask, params });
+  }
+  if (known) return json({ error: "That is not possible here.", code: "invalid" }, 405);
+  throw new ShopError("not_found", "There is nothing at this address.");
+}

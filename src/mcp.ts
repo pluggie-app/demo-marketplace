@@ -42,13 +42,22 @@ export function retryAfter(err: unknown): number | undefined {
   return Number(/retry after (\d+)s/.exec(err.detail)?.[1] ?? 5);
 }
 
-const MAX_WAITS = 6;
+/** How patient a caller is when Pluggie asks it to slow down. */
+export interface Patience {
+  waits: number;
+  /** A longer wait than this fails at once. */
+  seconds: number;
+}
+const SETUP: Patience = { waits: 6, seconds: 120 };
+/** Somebody is watching a page load. */
+export const VISITOR: Patience = { waits: 1, seconds: 2 };
 
 export function createMcp(
   baseUrl: string,
   token: string,
   fetchFn: typeof fetch = fetch,
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+  patience = SETUP,
 ): Mcp {
   let id = 0;
   const once: Mcp["call"] = async (tool, args, schema) => {
@@ -83,7 +92,7 @@ export function createMcp(
           return await once(tool, args, schema);
         } catch (err) {
           const wait = retryAfter(err);
-          if (wait === undefined || waited >= MAX_WAITS) throw err;
+          if (wait === undefined || waited >= patience.waits || wait > patience.seconds) throw err;
           await sleep((wait + 1) * 1000);
         }
       }
@@ -100,13 +109,16 @@ export function isConflict(err: unknown): boolean {
 
 const toolList = z.object({
   result: z.object({
-    tools: z.array(z.object({ name: z.string() })),
+    tools: z.array(z.object({ name: z.string(), inputSchema: z.unknown() })),
     nextCursor: z.string().optional(),
   }),
 });
 
-/** Every tool name this token may call. */
-export async function listTools(baseUrl: string, token: string): Promise<string[]> {
+/** Every tool this token may call, with its input schema. */
+export async function listTools(
+  baseUrl: string,
+  token: string,
+): Promise<{ name: string; inputSchema: unknown }[]> {
   const res = await fetch(`${baseUrl}/api/mcp`, {
     method: "POST",
     headers: {
@@ -121,5 +133,5 @@ export async function listTools(baseUrl: string, token: string): Promise<string[
   const line = text.startsWith("{")
     ? text
     : (text.split("\n").find((l) => l.startsWith("data:")) ?? "").slice(5).trim();
-  return toolList.parse(JSON.parse(line)).result.tools.map((t) => t.name);
+  return toolList.parse(JSON.parse(line)).result.tools;
 }

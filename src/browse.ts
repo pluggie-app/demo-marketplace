@@ -1,21 +1,4 @@
-import { z } from "zod";
-
-export const productSchema = z.object({
-  handle: z.string(),
-  title: z.object({ en: z.string() }).loose(),
-  description: z.object({ en: z.string() }).partial().loose(),
-  attributes: z
-    .object({
-      vendor: z.string(),
-      kind: z.string(),
-      material: z.string(),
-      image: z.string(),
-      price_from: z.number(),
-    })
-    .loose(),
-  options: z.array(z.object({ name: z.string(), values: z.array(z.string()) })),
-  skus: z.array(z.object({ code: z.string(), options: z.record(z.string(), z.string()) }).loose()),
-});
+/** Search, filters and order of the shop. Pure, so the browser uses it too. */
 
 export interface Product {
   handle: string;
@@ -30,34 +13,37 @@ export interface Product {
   skus: { code: string; options: Record<string, string> }[];
 }
 
-export function toProduct(raw: z.infer<typeof productSchema>): Product {
-  return {
-    handle: raw.handle,
-    title: raw.title.en,
-    description: raw.description.en ?? "",
-    vendor: raw.attributes.vendor,
-    kind: raw.attributes.kind,
-    material: raw.attributes.material,
-    image: raw.attributes.image,
-    priceFrom: raw.attributes.price_from,
-    options: raw.options,
-    skus: raw.skus.map((s) => ({ code: s.code, options: s.options })),
-  };
-}
-
 export const FACETS = ["vendor", "kind", "material"] as const;
 export type FacetKey = (typeof FACETS)[number];
 
-export const querySchema = z.object({
-  q: z.string().trim().max(100).default(""),
-  vendor: z.string().optional(),
-  kind: z.string().optional(),
-  material: z.string().optional(),
-  min: z.coerce.number().int().min(0).optional(),
-  max: z.coerce.number().int().min(0).optional(),
-  sort: z.enum(["featured", "price-asc", "price-desc", "name"]).default("featured"),
-});
-export type BrowseQuery = z.infer<typeof querySchema>;
+export const SORTS = ["featured", "price-asc", "price-desc", "name"] as const;
+export interface BrowseQuery {
+  q: string;
+  vendor?: string | undefined;
+  kind?: string | undefined;
+  material?: string | undefined;
+  /** Prices in cents. */
+  min?: number | undefined;
+  max?: number | undefined;
+  sort: (typeof SORTS)[number];
+}
+
+/** Reads the filters from an address; anything it does not know is left out. */
+export function readQuery(params: URLSearchParams): BrowseQuery {
+  const dollars = (key: string): number | undefined => {
+    const value = Number(params.get(key) || NaN);
+    return Number.isFinite(value) && value >= 0 ? Math.round(value * 100) : undefined;
+  };
+  return {
+    q: (params.get("q") ?? "").trim().slice(0, 100),
+    vendor: params.get("vendor") || undefined,
+    kind: params.get("kind") || undefined,
+    material: params.get("material") || undefined,
+    min: dollars("min"),
+    max: dollars("max"),
+    sort: SORTS.find((s) => s === params.get("sort")) ?? "featured",
+  };
+}
 
 /** Facet filters the shopper has chosen, then the text search, the price range and the order. */
 export function applyQuery(products: readonly Product[], q: BrowseQuery): Product[] {

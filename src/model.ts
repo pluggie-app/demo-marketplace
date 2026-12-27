@@ -6,47 +6,20 @@ export const CHANNEL = "web";
 export const LOCATION = "makers-hub";
 export const PRICE_LIST = "web-usd";
 export const PRODUCT_TYPE = "goods";
-/** Flat shipping per order, in cents; Makers' Circle members ship free. */
+/** Flat shipping per order, in cents. */
 export const SHIPPING_CENTS = 600;
-
-export const CIRCLE_NAME = "Loomhaven Makers' Circle";
-export const PERK_FREE_SHIPPING = "free-shipping";
-export const PERK_EARLY_ACCESS = "early-access";
-export const CIRCLE_PERKS = [PERK_FREE_SHIPPING, PERK_EARLY_ACCESS] as const;
-
-export interface CirclePlanSeed {
-  key: string;
-  name: string;
-  /** The price shares the plan's key: one plan, one price. */
-  interval: "month" | "year";
-  cents: number;
-  /** A trial belongs to the plan, so only the monthly plan has one. */
-  trialDays: number;
-}
-
-export const CIRCLE_PLANS: readonly CirclePlanSeed[] = [
-  {
-    key: "circle-monthly",
-    name: `${CIRCLE_NAME}, monthly`,
-    interval: "month",
-    cents: 800,
-    trialDays: 14,
-  },
-  {
-    key: "circle-yearly",
-    name: `${CIRCLE_NAME}, yearly`,
-    interval: "year",
-    cents: 8000,
-    trialDays: 0,
-  },
-];
-
-export const PORTAL_ORIGINS = ["https://loomhaven.partners-0a6.workers.dev"];
+/** The most of one variant a cart may hold. */
+export const MAX_QTY = 20;
+/** What Loomhaven keeps of a sale. */
+export const FEE_PERCENT = 8;
+/** The workshop "Try the demo as a maker" opens. */
+export const DEMO_SHOP = "kiln-and-kin";
 
 /** The fake card tokens the test processor understands. */
 export const TEST_CARDS = ["fake:ok", "fake:decline", "fake:3ds"] as const;
 export type TestCard = (typeof TEST_CARDS)[number];
 
+export const CARRIERS = ["Post", "Courier", "Local delivery"] as const;
 export const KINDS = ["Ceramics", "Textiles", "Lighting", "Stationery", "Jewelry"] as const;
 export type Kind = (typeof KINDS)[number];
 
@@ -56,6 +29,7 @@ export interface VendorSeed {
   tagline: string;
   about: string;
   city: string;
+  craft: Kind;
 }
 
 export const VENDORS: readonly VendorSeed[] = [
@@ -66,6 +40,7 @@ export const VENDORS: readonly VendorSeed[] = [
     about:
       "A three-person pottery in a converted bakery. Every piece is thrown, trimmed and glazed by hand.",
     city: "Portland",
+    craft: "Ceramics",
   },
   {
     slug: "threadwell",
@@ -74,6 +49,7 @@ export const VENDORS: readonly VendorSeed[] = [
     about:
       "Threadwell weaves small runs of throws, towels and tote bags from undyed regional fibre.",
     city: "Asheville",
+    craft: "Textiles",
   },
   {
     slug: "ember-lane",
@@ -81,13 +57,15 @@ export const VENDORS: readonly VendorSeed[] = [
     tagline: "Candles and lamps with a warm glow",
     about: "Ember Lane pours soy candles and turns oak lamp bases in a workshop above a bookshop.",
     city: "Hudson",
+    craft: "Lighting",
   },
   {
     slug: "inkleaf-press",
     name: "Inkleaf Press",
-    tagline: "Letterpress paper goods, printed one sheet at a time",
+    tagline: "Letterpress paper goods, one sheet at a time",
     about: "A one-woman letterpress studio printing notebooks and cards on cotton paper.",
     city: "Madison",
+    craft: "Stationery",
   },
   {
     slug: "saltmarsh-silver",
@@ -96,6 +74,7 @@ export const VENDORS: readonly VendorSeed[] = [
     about:
       "Saltmarsh casts rings and pendants from reclaimed silver, finished with sea-worn textures.",
     city: "Charleston",
+    craft: "Jewelry",
   },
 ];
 
@@ -317,55 +296,40 @@ export function skusOf(product: ProductSeed): SkuSeed[] {
   }));
 }
 
-export interface ReviewSeed {
-  handle: string;
-  name: string;
-  email: string;
-  rating: number;
+/** How to look after a piece, by craft. */
+export const CARE: Readonly<Record<Kind, string>> = {
+  Ceramics: "Dishwasher and microwave safe. Avoid sudden changes of heat.",
+  Textiles: "Wash cool on a gentle cycle and dry flat. Wool softens with use.",
+  Lighting: "Trim wicks to 5 mm before lighting. Wipe wood with a dry cloth.",
+  Stationery: "Keep flat and dry. Cotton paper takes fountain pen, pencil and ink.",
+  Jewelry: "Store in the pouch. Polish with a soft cloth when the silver dulls.",
+};
+
+export interface CollectionSeed {
+  slug: string;
   title: string;
-  body: string;
+  blurb: string;
+  handles: readonly string[];
 }
 
-export const REVIEWS: readonly ReviewSeed[] = [
+export const COLLECTIONS: readonly CollectionSeed[] = [
   {
-    handle: "harbour-mug",
-    name: "Dana",
-    email: "dana@example.test",
-    rating: 5,
-    title: "My daily mug",
-    body: "Good weight, and the glaze has survived a month of dishwasher cycles.",
+    slug: "slow-mornings",
+    title: "Slow mornings",
+    blurb: "A mug with weight, a cloth that dries, a page to fill before the day starts.",
+    handles: ["harbour-mug", "fieldday-towel", "tidepool-bowl", "fieldnotes-book"],
   },
   {
-    handle: "harbour-mug",
-    name: "Imran",
-    email: "imran@example.test",
-    rating: 4,
-    title: "Lovely, a little small",
-    body: "Beautiful, though I wanted a larger size.",
+    slug: "after-dark",
+    title: "After dark",
+    blurb: "Low light and heavy wool for the hours when nobody needs you.",
+    handles: ["amber-candle", "oakstem-lamp", "dusk-taper", "hearth-throw"],
   },
   {
-    handle: "hearth-throw",
-    name: "Marta",
-    email: "marta@example.test",
-    rating: 5,
-    title: "Worth every cent",
-    body: "Heavy, warm and it drapes well.",
-  },
-  {
-    handle: "amber-candle",
-    name: "Leo",
-    email: "leo@example.test",
-    rating: 5,
-    title: "Fills the room",
-    body: "The fig note is subtle. Burned evenly to the end.",
-  },
-  {
-    handle: "tideline-ring",
-    name: "Priya",
-    email: "priya@example.test",
-    rating: 4,
-    title: "Sits well",
-    body: "Comfortable band. Order half a size up if between sizes.",
+    slug: "small-gifts",
+    title: "Small gifts",
+    blurb: "Pieces that fit in a coat pocket and outlast the wrapping.",
+    handles: ["brass-pencil", "letterpress-cards", "sandbar-studs", "dusk-taper", "pebble-pendant"],
   },
 ];
 
@@ -390,12 +354,12 @@ export const TEMPLATES: readonly TemplateSeed[] = [
     subject: "Your Loomhaven order {{number}} is on its way",
     text: "Good news {{name}}: order {{number}} has shipped.",
     title: "Order {{number}} shipped",
-    body: "It left the makers today.",
+    body: "A parcel left the workshop today.",
   },
   {
     key: "cart-reminder",
     subject: "Your Loomhaven cart is waiting",
-    text: "Hi {{name}}, you left something in your cart. The makers are holding it for you.",
+    text: "Hi {{name}}, you left something in your cart. The pieces are still there.",
     title: "Your cart is waiting",
     body: "Pick up where you left off.",
   },
