@@ -10,6 +10,7 @@
   "scripts": {
     "up": "tsx --env-file=.env src/setup.ts",
     "up:cli": "node scripts/cli-up.mjs",
+    "dev": "node web/scripts/build.mjs && tsx web/scripts/local.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "lint": "oxlint --deny-warnings",

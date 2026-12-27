@@ -51,7 +51,16 @@ if (plan.hash && (plan.changes?.length ?? 0) > 0) {
   console.log("pluggie.yaml applied");
 }
 
-for (const feature of ["media", "catalog", "payments", "notify", "jobs", "webhooks", "content"]) {
+for (const feature of [
+  "media",
+  "catalog",
+  "payments",
+  "notify",
+  "jobs",
+  "webhooks",
+  "content",
+  "pluggie-auth",
+]) {
   pluggie("features.on", [...target, `feature=${feature}`]);
   console.log(`feature on: ${feature}`);
 }
