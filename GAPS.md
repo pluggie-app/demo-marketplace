@@ -17,6 +17,7 @@ Found while building Loomhaven. Each line says what the shop does instead.
 - **No search service in this environment.** Filters and search run in the browser over the product list.
 - **Content changes do not reach Webhooks.** The shop publishes its order events itself.
 - **Media uploads are not idempotent.** A repeated upload stores the photo twice, so the setup looks first.
+- **A free project holds 20 collections and 1,000 records.** Staff rulings therefore share the notes collection, and the shop keeps only the newest demo visits and erases older ones.
 - **Catalog allows 300 calls a minute for each token.** The Worker remembers the public catalogue for 20 seconds.
 
 ## Setup
