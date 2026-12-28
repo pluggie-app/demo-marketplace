@@ -1179,6 +1179,19 @@ aside.summary {
   max-width: 28rem;
   margin: clamp(1.5rem, 5vw, 4rem) auto;
 }
+.or {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  color: var(--muted);
+}
+.or::before,
+.or::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid currentColor;
+  opacity: 0.4;
+}
 .narrow.left {
   margin: 1rem 0;
   max-width: 36rem;

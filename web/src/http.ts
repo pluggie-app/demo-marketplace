@@ -32,6 +32,15 @@ export function json(data: unknown, status = 200, cookies: readonly string[] = [
   return res;
 }
 
+export function seeOther(to: string, cookies: readonly string[] = []): Response {
+  const res = new Response(null, {
+    status: 303,
+    headers: { location: to, "cache-control": "no-store" },
+  });
+  for (const c of cookies) res.headers.append("set-cookie", c);
+  return res;
+}
+
 const MAX_BODY = 2_500_000;
 
 export async function readBody<S extends z.ZodType>(

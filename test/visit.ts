@@ -64,7 +64,11 @@ export function openShop() {
         if (line.includes("Max-Age=0")) cookies.delete(pair.slice(0, at));
         else cookies.set(pair.slice(0, at), pair.slice(at + 1));
       }
-      return { status: res.status, body: await res.json(), headers: res.headers };
+      return {
+        status: res.status,
+        body: res.status === 303 ? null : await res.json(),
+        headers: res.headers,
+      };
     }
     return {
       cookies,

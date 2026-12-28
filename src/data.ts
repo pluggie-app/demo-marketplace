@@ -418,6 +418,19 @@ async function dates(mcp: Mcp): Promise<string> {
   return `${ops.length} dates written`;
 }
 
+const origins = z.object({
+  allowedOrigins: z.array(z.string()),
+  turnedOff: z.array(z.string()),
+});
+
+/** Lets a sign-in that leaves for another site, such as Google, come back to the shop. */
+export async function allowReturn(mcp: Mcp, origin: string): Promise<z.infer<typeof origins>> {
+  const have = await mcp.call("auth_settings_get", {}, origins);
+  if (have.allowedOrigins.includes(origin)) return have;
+  const allowedOrigins = [...have.allowedOrigins, origin];
+  return mcp.call("auth_settings_set", { allowedOrigins }, origins);
+}
+
 export const STEPS = {
   accounts,
   collections,

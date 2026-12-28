@@ -1,6 +1,6 @@
 import { z } from "zod";
+import { closeAccount } from "../../src/account.ts";
 import { productOf, productVariants, quote } from "../../src/catalogue.ts";
-import { eraseOwned } from "../../src/data.ts";
 import { DEMO_NAME, isKept, startDemo, startStaffDemo } from "../../src/demo.ts";
 import {
   openInput,
@@ -12,7 +12,7 @@ import {
   shopDisputes,
 } from "../../src/disputes.ts";
 import { ShopError } from "../../src/errors.ts";
-import { signInInput, signUpInput, type Account } from "../../src/identity.ts";
+import { signInInput, signUpInput, type Account, type SignInOptions } from "../../src/identity.ts";
 import {
   addProduct,
   earnings,
@@ -42,7 +42,8 @@ import { addReview, ratingSummary, reviewInput, visibleTo } from "../../src/revi
 import { EVERYBODY } from "../../src/rulings.ts";
 import { makeRoom, withRoom } from "../../src/room.ts";
 import { report, reportInput, standingOf } from "../../src/moderation.ts";
-import { SESSION_SECONDS, signSession } from "../../src/session.ts";
+import { SESSION_SECONDS, sameText, signSession } from "../../src/session.ts";
+import { GOOGLE_RETURN, packTrip, pathHere, readTrip, TRIP_SECONDS } from "../../src/social.ts";
 import {
   ALL_PERMISSIONS,
   can,
@@ -69,7 +70,7 @@ import {
 import { DEMO_PARTS, isDemo, newDemoId, newGuestId, type Visitor } from "../../src/visitor.ts";
 import { matchPath } from "../shared/routes.ts";
 import { param, type Ask, type Endpoint } from "./ask.ts";
-import { json, readBody, setCookie } from "./http.ts";
+import { cookieOf, json, readBody, seeOther, setCookie } from "./http.ts";
 import { contentPage, publicData, shopFor, type PublicData } from "./public-data.ts";
 import { STAFF_ROUTES } from "./staff-api.ts";
 
@@ -77,6 +78,7 @@ import { STAFF_ROUTES } from "./staff-api.ts";
 
 export const SESSION_COOKIE = "lh_session";
 export const REFRESH_COOKIE = "lh_refresh";
+const TRIP_COOKIE = "lh_trip";
 
 const cookie = (ask: Ask, name: string, value: string, seconds: number): string =>
   setCookie(name, value, seconds, ask.secureCookies);
@@ -146,7 +148,8 @@ async function describe(mcp: Mcp, visitor: Visitor | null) {
   };
 }
 
-async function enter(ask: Ask, account: Account): Promise<Response> {
+/** Signs a person in here: takes over the cart of the visit before, and sets their cookies. */
+async function admit(ask: Ask, account: Account) {
   const visitor = {
     id: account.id,
     kind: "user" as const,
@@ -156,10 +159,60 @@ async function enter(ask: Ask, account: Account): Promise<Response> {
   const before = ask.visitor;
   if (before && (before.kind === "guest" || isDemo(before.id)))
     await adopt(ask.mcp, before.id, account.id);
-  return json(await describe(ask.mcp, { ...visitor, exp: 0 }), 200, [
+  const cookies = [
     await sessionCookie(ask, visitor),
     cookie(ask, REFRESH_COOKIE, account.refreshToken, SESSION_SECONDS),
+  ];
+  return { visitor, cookies };
+}
+
+async function enter(ask: Ask, account: Account): Promise<Response> {
+  const { visitor, cookies } = await admit(ask, account);
+  return json(await describe(ask.mcp, { ...visitor, exp: 0 }), 200, cookies);
+}
+
+const logged = (step: string, err: unknown): void =>
+  console.error(JSON.stringify({ level: "error", step, detail: String(err).slice(0, 600) }));
+
+/** The password form must open whatever happens to this answer, so a failure only hides Google. */
+async function signInOptions(ask: Ask): Promise<SignInOptions> {
+  try {
+    return await ask.identity.options(new URL(ask.request.url).origin);
+  } catch (err) {
+    logged("sign-in options", err);
+    return { google: false, notice: null };
+  }
+}
+
+async function startGoogle(ask: Ask): Promise<Response> {
+  const { origin, searchParams } = new URL(ask.request.url);
+  if (!(await signInOptions(ask)).google) return seeOther(`${origin}/sign-in?problem=unavailable`);
+  const trip = {
+    state: crypto.randomUUID(),
+    next: pathHere(searchParams.get("next"), origin, "/account"),
+  };
+  return seeOther(ask.identity.googleUrl(`${origin}${GOOGLE_RETURN}?state=${trip.state}`), [
+    cookie(ask, TRIP_COOKIE, packTrip(trip), TRIP_SECONDS),
   ]);
+}
+
+/** The code is worth a session, so only the browser that started this trip may use it. */
+async function finishGoogle(ask: Ask): Promise<Response> {
+  const { origin, searchParams } = new URL(ask.request.url);
+  const done = cookie(ask, TRIP_COOKIE, "", 0);
+  const trip = readTrip(cookieOf(ask.request, TRIP_COOKIE));
+  try {
+    const code = searchParams.get("auth_code");
+    if (!code || !trip || !sameText(trip.state, searchParams.get("state") ?? ""))
+      throw new ShopError("sign_in", "That sign-in ran out of time. Start again.");
+    const { cookies } = await admit(ask, await ask.identity.redeem(code));
+    return seeOther(origin + pathHere(trip.next, origin, "/account"), [...cookies, done]);
+  } catch (err) {
+    if (!(err instanceof ShopError)) logged("google sign-in", err);
+    const problem = err instanceof ShopError ? err.code : "unavailable";
+    const next = trip ? `&next=${encodeURIComponent(trip.next)}` : "";
+    return seeOther(`${origin}/sign-in?problem=${problem}${next}`, [done]);
+  }
 }
 
 const cartLine = lineSchema.extend({ qty: z.number().int().min(0).max(MAX_QTY) });
@@ -270,19 +323,16 @@ const ROUTES: readonly Endpoint[] = [
     "/sign-in",
     async (ask) => enter(ask, await ask.identity.signIn(await readBody(ask.request, signInInput))),
   ],
+  ["GET", "/sign-in/options", async (ask) => json(await signInOptions(ask))],
+  ["GET", "/google/start", startGoogle],
+  ["GET", "/google/return", finishGoogle],
   [
     "POST",
     "/sign-out",
     async (ask) => {
       if (ask.refreshToken)
         ask.waitUntil(
-          ask.identity
-            .signOut(ask.refreshToken)
-            .catch((err: unknown) =>
-              console.error(
-                JSON.stringify({ level: "error", step: "sign-out", detail: String(err) }),
-              ),
-            ),
+          ask.identity.signOut(ask.refreshToken).catch((err: unknown) => logged("sign-out", err)),
         );
       return json({ ok: true }, 200, [
         cookie(ask, SESSION_COOKIE, "", 0),
@@ -324,13 +374,7 @@ const ROUTES: readonly Endpoint[] = [
     "DELETE",
     "/account",
     async (ask) => {
-      const me = shopper(ask);
-      if (me.kind !== "user")
-        throw new ShopError("forbidden", "The demo has no account to delete.");
-      if (await shopOf(ask.mcp, me))
-        throw new ShopError("conflict", "You run a shop. Write to us to close it first.");
-      await ask.identity.remove(me.id);
-      await eraseOwned(ask.mcp, me.id, ["carts", "wishlists", "addresses"]);
+      await closeAccount(ask.mcp, ask.identity, shopper(ask));
       return json({ ok: true }, 200, [
         cookie(ask, SESSION_COOKIE, "", 0),
         cookie(ask, REFRESH_COOKIE, "", 0),

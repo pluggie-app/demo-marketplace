@@ -10,6 +10,7 @@ Found while building Loomhaven. Each line says what the shop does instead.
 - **No way to create a person from the server.** The demo therefore signs its own short visits instead of using a real account.
 - **Sign-in is limited to about 60 a minute for each address,** and a Worker's visitors share addresses.
 - **An account with two-step sign-in cannot sign in here,** because the shop has no screen for the second step.
+- **Leaving Google half-way ends on a Pluggie page.** Auth shows an error there and does not send the person back to the shop.
 
 ## Shop data
 
