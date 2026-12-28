@@ -134,6 +134,7 @@ export function createFakePluggie(environment = "env") {
         .slice(0, z.number().parse(a.limit ?? 50)),
       nextCursor: null,
     }),
+    get_entry: (a) => entry(a.collection, a.id),
     create_entry: (a) => add(text(a.collection), record.parse(a.data)),
     update_entry: (a) => Object.assign(entry(a.collection, a.id).data, record.parse(a.data)),
     update_entry_if(a) {
@@ -207,8 +208,10 @@ export function createFakePluggie(environment = "env") {
     catalog_stock_adjust(a) {
       const sku = text(a.sku);
       const delta = z.number().parse(a.delta);
+      if (typeof a.key === "string" && ran.has(a.key)) return {};
       if (free(sku) + delta < 0) throw new Refusal("E_INSUFFICIENT_STOCK");
       stock.set(sku, (stock.get(sku) ?? 0) + delta);
+      if (typeof a.key === "string") ran.add(a.key);
       return {};
     },
     catalog_reservations_create(a) {

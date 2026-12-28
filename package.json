@@ -9,6 +9,7 @@
   },
   "scripts": {
     "up": "tsx --env-file=.env src/setup.ts",
+    "function": "node scripts/staff-function.mjs",
     "up:cli": "node scripts/cli-up.mjs",
     "dev": "node web/scripts/build.mjs && tsx web/scripts/local.ts",
     "typecheck": "tsc --noEmit",

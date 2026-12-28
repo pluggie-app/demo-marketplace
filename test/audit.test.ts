@@ -118,7 +118,9 @@ describe("the audit trail", () => {
     await post(`/reports/${reports[1].id}`, { hide: false, reason: "why keep" });
 
     const lines = (await trail(b)).filter((l) => !seeded.has(l.id));
-    expect(new Set(lines.map((l) => l.action))).toEqual(new Set(Object.values(ACTIONS)));
+    // These two exist only as buttons of the panel; panel-actions.test.ts covers their lines.
+    const { "payout.record": _paid, "stock.change": _stock, ...onPages } = ACTIONS;
+    expect(new Set(lines.map((l) => l.action))).toEqual(new Set(Object.values(onPages)));
     const silent = ["Wrote a note", "Took a dispute", "Gave a dispute back", "Wrote in a dispute"];
     for (const l of lines) {
       if (!silent.includes(l.action)) expect(l.reason, l.action).toMatch(/^why /);

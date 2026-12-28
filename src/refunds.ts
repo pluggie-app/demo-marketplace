@@ -12,6 +12,7 @@ import {
   restock,
   toOrder,
   toParcel,
+  dateOf,
   type Order,
   type OrderRow,
 } from "./orders.ts";
@@ -144,6 +145,23 @@ export function refundable(order: Order): Record<string, number> {
 const sum = (split: Record<string, number>): number =>
   Object.values(split).reduce((total, cents) => total + cents, 0);
 
+/** Takes an amount from every part in proportion to what is left of it, to the cent. */
+function spread(left: Record<string, number>, amount: number): Record<string, number> {
+  const all = sum(left);
+  if (amount > all)
+    throw new ShopError("invalid", `At most ${formatMoney(all)} is left to refund on this order.`);
+  let toShare = amount;
+  let ofAll = all;
+  const split: Record<string, number> = {};
+  for (const [part, cents] of Object.entries(left)) {
+    const share = Math.round((cents * toShare) / ofAll);
+    if (share > 0) split[part] = share;
+    toShare -= share;
+    ofAll -= cents;
+  }
+  return split;
+}
+
 export function splitFor(
   order: Order,
   input: { part: string; amount?: number | undefined },
@@ -151,7 +169,7 @@ export function splitFor(
   const left = refundable(order);
   const all = sum(left);
   if (all === 0) throw new ShopError("conflict", "This order is already refunded in full.");
-  if (input.part === "all") return left;
+  if (input.part === "all") return input.amount === undefined ? left : spread(left, input.amount);
   const most = left[input.part];
   if (most === undefined)
     throw new ShopError("conflict", "Nothing is left to refund for that part of the order.");
@@ -257,6 +275,22 @@ export async function repeated(
   return row.status === "pending" ? settle(mcp, staff, row, Date.now()) : toRefund(row);
 }
 
+/** Finishes a refund on this order that stopped after it was claimed, unless this same press started it. */
+export async function finishCutOff(
+  mcp: Mcp,
+  staff: Staff,
+  number: string,
+  key: string,
+): Promise<Refund | null> {
+  const mine = await keyOf(number, key);
+  const rows = await find(mcp, "refunds", refundSchema, [
+    { field: "number", op: "eq", value: number },
+    { field: "status", op: "eq", value: "pending" },
+  ]);
+  const stuck = rows.find((r) => r.key !== mine && inScope(staff, r.customer));
+  return stuck ? settle(mcp, staff, stuck, Date.now()) : null;
+}
+
 export async function giveBack(
   mcp: Mcp,
   staff: Staff,
@@ -295,10 +329,18 @@ export async function giveBack(
     },
     now,
   );
+  const marked = {
+    op: "update",
+    collection: "orders",
+    id: row.id,
+    data: { refund_asked_at: now },
+  };
   const claimed = plan.claim ? [plan.claim(data.key)] : [];
   await write(
     mcp,
-    waits ? [create, ...claimed, asked] : [create, ...claimed, ...claimOps(row, order, data, now)],
+    waits
+      ? [create, ...claimed, marked, asked]
+      : [create, ...claimed, ...claimOps(row, order, data, now)],
   );
   const made = await findOne(mcp, "refunds", refundSchema, "key", data.key);
   if (!made) throw new Error(`refund for ${order.number} was not saved`);
@@ -412,7 +454,7 @@ async function settle(mcp: Mcp, staff: Staff, r: RefundRow, now: number): Promis
             collection: "refunds",
             id: r.id,
             if: [{ field: "status", op: "eq", value: "pending" }],
-            data: { status: "done", done_at: now },
+            data: { status: "done", done_at: now, done_on: dateOf(now) },
           },
           ...closing,
           logOp(staff, deed, now),

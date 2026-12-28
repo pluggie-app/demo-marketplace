@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { forgetAll, publicData } from "./public-data.ts";
 import { answer, REFRESH_COOKIE, SESSION_COOKIE } from "./api.ts";
 import type { Services } from "./ask.ts";
@@ -10,8 +11,10 @@ import { createIdentity } from "../../src/identity.ts";
 import { makeRoom } from "../../src/room.ts";
 import { isStep, jobs, STEPS, tidy } from "../../src/data.ts";
 import { createMcp, listTools, VISITOR } from "../../src/mcp.ts";
+import { panelEvent, runPanelAction } from "../../src/panel-actions.ts";
 import { readSession, sameText } from "../../src/session.ts";
 import { remindAbandonedCarts } from "../../src/shopper.ts";
+import { deployStaffFunction, panelKey, press, pressInput } from "../../src/staff-function.ts";
 import { ROUTES } from "../shared/routes.ts";
 
 export interface Env {
@@ -93,12 +96,47 @@ async function operate(request: Request, env: Env, url: URL, step: string): Prom
       const tools = await listTools(env.PLUGGIE_API_URL, env.PLUGGIE_TOKEN);
       return json({ done: tools.filter((t) => names.includes(t.name)) });
     }
+    if (step === "staff-action")
+      return json({
+        done: await deployStaffFunction(mcp, {
+          code: await request.text(),
+          url: `${url.origin}/panel/action`,
+          key: await panelKey(env.JOB_SECRET),
+        }),
+      });
+    if (step === "press")
+      return json({ done: await press(mcp, pressInput.parse(await request.json())) });
     if (!isStep(step)) return denied();
     const done = await STEPS[step](mcp);
     forgetAll();
     return json({ done });
   } catch (err) {
     return json({ failed: String(err).slice(0, 1200) }, 500);
+  }
+}
+
+/** A button of the staff panel, handed over by the Function `staff-action`. */
+async function panel(request: Request, env: Env): Promise<Response> {
+  const key = request.headers.get("x-panel-key") ?? "";
+  if (request.method !== "POST" || !sameText(key, await panelKey(env.JOB_SECRET))) return denied();
+  const run = z.uuid().safeParse(request.headers.get("x-panel-run"));
+  const event = panelEvent.safeParse(await request.json());
+  if (!run.success || !event.success)
+    throw new ShopError("invalid", "This request is not complete.");
+  const mcp = createMcp(env.PLUGGIE_API_URL, env.PLUGGIE_TOKEN, (...a) => fetch(...a));
+  try {
+    const button = { mcp, event: event.data, run: run.data, now: Date.now() };
+    return json({ message: await runPanelAction(button) });
+  } catch (err) {
+    if (err instanceof ShopError) throw err;
+    console.error(
+      JSON.stringify({ level: "error", where: "panel", detail: String(err).slice(0, 600) }),
+    );
+    // Money or stock may have moved, so this is not a refusal: the same press may be tried again.
+    return json(
+      { error: "This did not finish. Reload the record and look before you press it again." },
+      500,
+    );
   }
 }
 
@@ -121,6 +159,7 @@ async function handle(request: Request, env: Env, ctx: Context): Promise<Respons
   const [, area, name = ""] = url.pathname.split("/");
   if (area === "api") return api(request, env, url, ctx);
   if (area === "jobs") return job(request, env, name);
+  if (url.pathname === "/panel/action") return panel(request, env);
   if (area === "ops") return operate(request, env, url, name);
   if (request.method !== "GET" && request.method !== "HEAD") return denied();
   if (url.pathname === "/sitemap.xml") return sitemap(env, url, ctx);

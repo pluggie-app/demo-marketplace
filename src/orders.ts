@@ -3,7 +3,14 @@ import { quote, type Catalogue, type PricedLine } from "./catalogue.ts";
 import { ShopError } from "./errors.ts";
 import { hmac } from "./hmac.ts";
 import { McpError, type Mcp } from "./mcp.ts";
-import { CHANNEL, CURRENCY, formatMoney, LOCATION, SHIPPING_CENTS, type TestCard } from "./model.ts";
+import {
+  CHANNEL,
+  CURRENCY,
+  formatMoney,
+  LOCATION,
+  SHIPPING_CENTS,
+  type TestCard,
+} from "./model.ts";
 import { getCart, lineSchema, saveCart, shipToSchema, type ShipTo } from "./shopper.ts";
 import { anything, create, find, findOne, update } from "./store.ts";
 import { isDemo } from "./visitor.ts";
@@ -26,6 +33,9 @@ const orderLineSchema = lineSchema.extend({
   vendorName: z.string().default(""),
 });
 export type OrderLine = z.infer<typeof orderLineSchema>;
+
+/** The same moment as a date field, which reports count by. */
+export const dateOf = (at: number): string => new Date(at).toISOString();
 
 export const orderSchema = z.object({
   number: z.string(),
@@ -177,6 +187,7 @@ export function parcelData(
     subtotal: lines.reduce((sum, l) => sum + l.total, 0),
     ship_to: shipTo,
     placed_at: placedAt,
+    placed_on: dateOf(placedAt),
   };
 }
 
@@ -244,6 +255,7 @@ export async function placeOrder(
         ship_to: input.shipTo,
         reservation: number,
         placed_at: now,
+        placed_on: dateOf(now),
       },
       `order-${number}`,
     ));

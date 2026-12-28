@@ -10,7 +10,7 @@ import { DISPUTE_STATUSES } from "./dispute-list.ts";
 
 interface Field {
   name: string;
-  type: "text" | "number" | "json" | "enum" | "boolean";
+  type: "text" | "number" | "json" | "enum" | "boolean" | "date";
   label: string;
   required?: boolean;
   unique?: boolean;
@@ -26,6 +26,7 @@ const text = (name: string, label: string, required = false): Field => ({
   required,
 });
 const time = (name: string, label: string): Field => ({ name, type: "number", label });
+const date = (name: string, label: string): Field => ({ name, type: "date", label });
 
 const list = (name: string, label: string, options: readonly string[]): Field => ({
   name,
@@ -189,6 +190,9 @@ export const ADDED_FIELDS: readonly { name: string; displayName: string; addFiel
     addFields: [
       text("craft", "Craft"),
       { name: "status", type: "enum", label: "Status", options: VENDOR_STATUSES },
+      cents("paid_out", "Paid out in cents"),
+      date("paid_out_on", "Last payout"),
+      date("stock_changed_on", "Last stock change"),
     ],
   },
   {
@@ -202,13 +206,20 @@ export const ADDED_FIELDS: readonly { name: string; displayName: string; addFiel
       time("placed_at", "Placed at (ms)"),
       cents("refunded", "Refunded in cents"),
       time("cancelled_at", "Cancelled at (ms)"),
+      date("placed_on", "Placed"),
+      time("refund_asked_at", "Refund asked at (ms)"),
     ],
   },
   {
     name: "parcels",
     displayName: "Parcels",
-    addFields: [cents("refunded", "Refunded in cents"), time("cancelled_at", "Cancelled at (ms)")],
+    addFields: [
+      cents("refunded", "Refunded in cents"),
+      time("cancelled_at", "Cancelled at (ms)"),
+      date("placed_on", "Placed"),
+    ],
   },
+  { name: "refunds", displayName: "Refunds", addFields: [date("done_on", "Paid back")] },
   {
     name: "order_notes",
     displayName: "Staff notes and rulings",

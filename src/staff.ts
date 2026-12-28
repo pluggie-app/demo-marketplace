@@ -28,6 +28,8 @@ const PERMISSIONS = {
   "makers.decide": ["manager"],
   "reports.decide": ["support", "manager"],
   "finance.read": ["manager", "finance"],
+  "payouts.make": ["finance"],
+  "stock.change": ["manager"],
   "audit.read": ["manager", "finance"],
 } as const satisfies Record<string, readonly StaffRole[]>;
 export type Permission = keyof typeof PERMISSIONS;

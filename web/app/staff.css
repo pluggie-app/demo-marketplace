@@ -285,7 +285,9 @@ body[data-area="staff"] main {
 }
 .slab-foot {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
+  gap: 0.15rem 0.7rem;
   padding: 0.5rem 0.7rem 0.6rem 0.9rem;
   border-top: 1px solid var(--line);
   color: var(--madder-text);

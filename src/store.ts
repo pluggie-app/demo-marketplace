@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isConflict, type Mcp } from "./mcp.ts";
+import { isConflict, McpError, type Mcp } from "./mcp.ts";
 
 /** Typed reads and writes of Pluggie content entries. */
 
@@ -59,6 +59,22 @@ export async function findOne<S extends z.ZodType<object>>(
   value: string,
 ): Promise<Row<z.infer<S>> | null> {
   return (await find(mcp, collection, schema, [{ field, op: "eq", value }], 1))[0] ?? null;
+}
+
+/** One entry by its id, or null when it is gone. */
+export async function getOne<S extends z.ZodType<object>>(
+  mcp: Mcp,
+  collection: string,
+  schema: S,
+  id: string,
+): Promise<Row<z.infer<S>> | null> {
+  try {
+    const entry = await mcp.call("get_entry", { collection, id }, entrySchema);
+    return { ...schema.parse(entry.data), id: entry.id };
+  } catch (err) {
+    if (err instanceof McpError && /E_NOT_FOUND|E_INVALID/.test(err.detail)) return null;
+    throw err;
+  }
 }
 
 export async function create(

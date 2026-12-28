@@ -33,6 +33,8 @@ export const ACTIONS = {
   "report.hide": "Hid what was reported",
   "report.keep": "Kept what was reported",
   "dispute.reject": "Closed a dispute without a refund",
+  "payout.record": "Recorded a payout",
+  "stock.change": "Changed stock",
 } as const;
 export type Action = keyof typeof ACTIONS;
 
@@ -92,7 +94,7 @@ export interface LogLine {
   reason: string;
 }
 
-const isMoney = (name: string): boolean => name === "refunded" || name === "asked";
+const isMoney = (name: string): boolean => ["refunded", "asked", "paid_out"].includes(name);
 const shown = (name: string, value: unknown): string => {
   if (value === undefined || value === null || value === "") return "";
   if (typeof value === "number") return isMoney(name) ? formatMoney(value) : String(value);
@@ -102,7 +104,7 @@ const shown = (name: string, value: unknown): string => {
 };
 
 const areaOf = (action: string): Area =>
-  action.startsWith("maker.")
+  /^(maker|payout|stock)\./.test(action)
     ? "makers"
     : action.startsWith("report.")
       ? "reports"
