@@ -26,3 +26,18 @@ Found while building Loomhaven. Each line says what the shop does instead.
 - **A job's webhook has no secret header of its own type.** The shop's jobs send their key as a plain header value.
 - **An older server wants to drop its own form collections** (`pluggie_form_versions`, `pluggie_form_submissions`), which `pluggie.yaml` leaves out. It refuses the file with `E_CONFIRM_REQUIRED`. Never confirm it there: that deletes the stored messages.
 - **Payments offers only the test processor here,** which is what a demo should use.
+
+## Panels
+
+The staff panel in `panel.yaml` is prepared, not applied. `/staff` stays the working staff area until it is.
+
+- **Buttons, reports, chosen columns and forms are not in the live version.** They wait on lines marked `#+`; `npm run panel:actions` opens them.
+- **Read-only and hidden fields are not enforced yet.** Every role may only look, and no role will edit a record by hand.
+- **No page for Catalog.** Products and stock are not Content, so the panel has no products page, only a link to the shop, and no report of low stock. The "Change stock" button on a seller asks for the stock code.
+- **A page cannot be limited to some records.** Pages and reports also show the sample orders of demo visits.
+- **A page shows stored values only.** The shop works out that an order is cancelled or on its way from its parcels, so in the panel a cancelled order keeps its earlier status with a cancelled time beside it.
+- **Reports show money in cents.** There is no money format.
+- **A button's event does not say the person's role.** Each button therefore stands for one role: `refund` holds support's limit and `refundAny` is the manager's.
+- **A project's own token cannot apply a panel.** It needs a person's or an agent's token with `services.manage`.
+- **No tool sends money to a seller.** "Record a payout" writes down what was paid; the transfer is made at the bank.
+- **A Function made again under a name deleted a moment ago runs with a dead token.** The live test uses a new name each time.

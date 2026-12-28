@@ -4,7 +4,7 @@ import type { DisputeStatus, Outcome, Problem } from "./dispute-list.ts";
 import type { Side } from "./disputes.ts";
 import type { Mcp } from "./mcp.ts";
 import { PRODUCTS, SHIPPING_CENTS, CURRENCY, VENDORS, skusOf } from "./model.ts";
-import { parcelData, splitByMaker, type OrderLine } from "./orders.ts";
+import { dateOf, parcelData, splitByMaker, type OrderLine } from "./orders.ts";
 import type { ReportReason } from "./moderation-list.ts";
 import { SHIPPING_PART } from "./refunds.ts";
 import { newReport } from "./moderation.ts";
@@ -240,7 +240,13 @@ const buyerId = (visit: string, buyer: number | undefined): string =>
   buyer === undefined ? visit : `${visit}.b${buyer}`;
 
 /** One paid order and its parcels, as checkout would have left them. */
-function orderOps(visit: string, number: string, o: SampleOrder, now: number, back?: SampleRefund): Op[] {
+function orderOps(
+  visit: string,
+  number: string,
+  o: SampleOrder,
+  now: number,
+  back?: SampleRefund,
+): Op[] {
   const customer = buyerId(visit, o.buyer);
   const shipTo = o.buyer === undefined ? DEMO_ADDRESS : (BUYERS[o.buyer - 1] ?? DEMO_ADDRESS);
   const placed = Math.round(now - o.age * DAY);
@@ -266,6 +272,7 @@ function orderOps(visit: string, number: string, o: SampleOrder, now: number, ba
       currency: CURRENCY,
       ship_to: shipTo,
       placed_at: placed,
+      placed_on: dateOf(placed),
       ...(back && { refunded: back.amount }),
     }),
     ...[...splitByMaker(o.lines)].map(([vendor, lines]) =>
@@ -515,6 +522,7 @@ export function staffOps(id: string, now: number): Op[] {
         asked_by: by,
         asked_at: at(r.age),
         done_at: at(r.age),
+        done_on: dateOf(at(r.age)),
       }),
       did(r.role, r.order, r.age, {
         action: "refund.make",
@@ -612,7 +620,8 @@ const APPLICANTS: readonly (Application & { slug: string; age: number })[] = [
     craft: "Textiles",
     city: "Duluth",
     tagline: "Undyed wool scarves from a floor loom",
-    about: "Two of us weave scarves from the wool of one farm. We leave the colour as the sheep made it.",
+    about:
+      "Two of us weave scarves from the wool of one farm. We leave the colour as the sheep made it.",
     pieces: [
       { title: "Ribbed scarf", price: 7800 },
       { title: "Shawl", price: 12_400 },

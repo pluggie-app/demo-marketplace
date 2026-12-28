@@ -285,7 +285,9 @@ body[data-area="staff"] main {
 }
 .slab-foot {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
+  gap: 0.15rem 0.7rem;
   padding: 0.5rem 0.7rem 0.6rem 0.9rem;
   border-top: 1px solid var(--line);
   color: var(--madder-text);
@@ -651,6 +653,12 @@ body[data-area="staff"] main {
   .phone-list :is(th, td):not(:first-child)::before {
     content: attr(data-label);
     color: var(--muted);
+  }
+  .phone-list .stack {
+    display: grid;
+    justify-items: end;
+    gap: 0.15rem;
+    text-align: right;
   }
   .phone-list :is(th, td):empty {
     display: none;

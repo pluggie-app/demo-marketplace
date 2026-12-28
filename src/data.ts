@@ -16,6 +16,7 @@ import {
   VENDORS,
   type ProductSeed,
 } from "./model.ts";
+import { dateOf } from "./orders.ts";
 import { PAGES } from "./pages.ts";
 import { anything, find, findOne, update } from "./store.ts";
 import { makeRoom } from "./room.ts";
@@ -282,13 +283,7 @@ export async function eraseOwned(
     count += await erase(
       mcp,
       collection,
-      await find(
-        mcp,
-        collection,
-        loose,
-        [{ field: "customer", op: "eq", value: customer }],
-        BATCH,
-      ),
+      await find(mcp, collection, loose, [{ field: "customer", op: "eq", value: customer }], BATCH),
     );
   return count;
 }
@@ -401,9 +396,32 @@ async function accounts(mcp: Mcp): Promise<string> {
   return blocked.length > 0 ? `blocked: ${blocked.join(", ")}` : "sign-up works without a mail";
 }
 
+/** Gives rows written before the date fields existed their date. */
+async function dates(mcp: Mcp): Promise<string> {
+  const from = { orders: "placed", parcels: "placed", refunds: "done" } as const;
+  const ops: Record<string, unknown>[] = [];
+  for (const [collection, name] of Object.entries(from)) {
+    const missing = [{ not: { field: `${name}_on`, op: "exists", value: true } }] as const;
+    for (const row of await find(mcp, collection, loose, missing)) {
+      const at = z.number().nullish().parse(row[`${name}_at`]);
+      if (at)
+        ops.push({
+          op: "update",
+          collection,
+          id: row.id,
+          data: { [`${name}_on`]: dateOf(at) },
+        });
+    }
+  }
+  for (let i = 0; i < ops.length; i += 25)
+    await mcp.call("transact", { ops: ops.slice(i, i + 25) }, anything);
+  return `${ops.length} dates written`;
+}
+
 export const STEPS = {
   accounts,
   collections,
+  dates,
   vendors,
   pages,
   products,
