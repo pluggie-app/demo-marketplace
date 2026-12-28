@@ -31,9 +31,12 @@ function openGoogle(offer: "off" | "own" | "shared") {
 
 describe("the Google button", () => {
   it.each([
-    ["off", { google: false, notice: null }],
-    ["own", { google: true, notice: null }],
-    ["shared", { google: true, notice: expect.stringMatching(/Development sign-in/) }],
+    ["off", { google: false, returns: true, notice: null }],
+    ["own", { google: true, returns: true, notice: null }],
+    [
+      "shared",
+      { google: true, returns: true, notice: expect.stringMatching(/Development sign-in/) },
+    ],
   ] as const)("follows what Auth offers: %s", async (offer, answer) => {
     expect((await openGoogle(offer).b.get("/sign-in/options")).body).toEqual(answer);
   });
@@ -115,7 +118,10 @@ describe("the operator's account steps", () => {
   it("let people come back to this shop, once", async () => {
     const { raw, pluggie } = openShop();
     pluggie.google.origins.push("https://other.example");
-    for (let i = 0; i < 2; i++) expect((await ops(raw, "return-address")).status).toBe(200);
+    for (let i = 0; i < 2; i++)
+      expect(await (await ops(raw, "return-address")).json()).toMatchObject({
+        done: { offers: { google: false, returns: true } },
+      });
     expect(pluggie.google.origins).toEqual(["https://other.example", ORIGIN]);
   });
 

@@ -64,11 +64,7 @@ export async function headFor(
 }
 
 const escape = (s: string): string =>
-  s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 export function shell(head: Head, url: URL): Response {
   const title = url.pathname === "/" ? `${BRAND}: ${head.title}` : `${head.title} · ${BRAND}`;
