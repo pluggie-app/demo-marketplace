@@ -4,7 +4,7 @@ import { serviceClients, type ServiceClients } from "./services";
 
 /** How the kit reaches Pluggie. Read it with `configFromEnv`, or build it yourself. */
 export interface PluggieConfig {
-  /** Your Pluggie host, e.g. `https://pluggie.app`. */
+  /** Your Pluggie host, e.g. `https://pluggi.cipherox.com`. */
   baseUrl: string;
   /** An environment token (`plg_…`). Server-side only: never ship it to a browser. */
   token: string;
@@ -54,7 +54,7 @@ export function configFromEnv(env: Record<string, unknown>): PluggieConfig {
   const token = env.PLUGGIE_TOKEN;
   if (typeof baseUrl !== "string" || baseUrl === "") {
     throw new PluggieConfigError(
-      "PLUGGIE_API_URL is not set: your Pluggie host, e.g. https://pluggie.app",
+      "PLUGGIE_API_URL is not set: your Pluggie host, e.g. https://pluggi.cipherox.com",
     );
   }
   if (typeof token !== "string" || token === "") {

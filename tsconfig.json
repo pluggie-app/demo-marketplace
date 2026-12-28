@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2023",
-    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "lib": ["ES2023", "DOM"],
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "types": ["node"],
@@ -11,9 +11,8 @@
     "allowImportingTsExtensions": true,
     "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true,
-    "noEmit": true,
-    "paths": { "zod": ["./node_modules/zod"] }
+    "noEmit": true
   },
-  "include": ["vitest.config.ts", "functions", "src", "test", "scripts", "web/src", "web/shared", "web/app", "web/scripts"],
+  "include": ["vitest.config.ts", "src", "test", "web/src/worker.ts"],
   "exclude": ["web/src/pluggie"]
 }

@@ -1,138 +1,155 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { readSession, signSession } from "../src/session.ts";
-import { html } from "../web/app/html.ts";
-import { ENV, openShop, ORIGIN } from "./visit.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CURRENCY, SHIPPING_CENTS } from "../src/model.ts";
+import { subscribe } from "../src/membership.ts";
+import worker, { signSession, type Env } from "../web/src/worker.ts";
+import { fakeBackend } from "./backend.ts";
 
-afterEach(() => vi.unstubAllGlobals());
+const cart = vi.hoisted(() => ({ lines: [] as { sku: string; qty: number }[] }));
 
-describe("pages", () => {
-  it("answer with their own title, and 404 for anything else", async () => {
-    const { raw } = openShop();
-    const title = async (path: string) => {
-      const res = await raw(path);
-      return [res.status, /<title>(.*?)<\/title>/.exec(await res.text())?.[1]];
-    };
-    expect(await title("/products/harbour-mug")).toEqual([
-      200,
-      "Harbour mug by Kiln &amp; Kin · Loomhaven",
-    ]);
-    expect((await title("/makers/kiln-and-kin"))[0]).toBe(200);
-    for (const lost of ["/nowhere", "/products/nothing", "/makers/nobody", "/collections/none"])
-      expect(await title(lost)).toEqual([404, "Page not found · Loomhaven"]);
-    expect((await raw("/shop/")).headers.get("location")).toBe(`${ORIGIN}/shop`);
-    expect(await (await raw("/sitemap.xml")).text()).toContain("/products/harbour-mug");
+vi.mock("../src/shop.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/shop.ts")>()),
+  getCart: async () => ({ lines: cart.lines }),
+  listProducts: async () => [],
+  priceLines: async () => ({
+    lines: cart.lines.map((l) => ({ ...l, title: l.sku, unit: 2000, total: 2000 * l.qty })),
+    total: cart.lines.reduce((sum, l) => sum + 2000 * l.qty, 0),
+  }),
+}));
+
+// The SDK needs openapi-fetch, which only the demo's own install has; the cart and membership routes never use it.
+vi.mock("../web/src/pluggie/index.ts", () => ({
+  PluggieError: class PluggieError extends Error {},
+  createPluggie: () => ({}),
+  createInbox: () => ({}),
+  unwrap: async (value: unknown) => value,
+}));
+
+const email = "a@x.test";
+// The fake backend's own brokers use "secret", so accounts they create can be signed in by the Worker.
+const SECRET = "secret";
+let n = 0;
+
+/** A new API host per test, so the Worker's per-isolate broker never reuses another test's tokens. */
+function setup(opts: Parameters<typeof fakeBackend>[0] = {}) {
+  const b = fakeBackend(opts);
+  const env: Env = {
+    ASSETS: { fetch: async () => new Response("asset") },
+    PLUGGIE_API_URL: `https://api${++n}.test`,
+    PLUGGIE_TOKEN: "env-token",
+    PLUGGIE_PROJECT: "env1",
+    SESSION_SECRET: SECRET,
+    JOB_SECRET: "job",
+  };
+  let fetchFn = b.fetchFn;
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) => fetchFn(url, init));
+  const call = async (path: string) => {
+    const cookie = await signSession(SECRET, { email, name: "A" });
+    return worker.fetch(
+      new Request(`https://loomhaven.test${path}`, { headers: { cookie: `lh_session=${cookie}` } }),
+      env,
+    );
+  };
+  const member = () => b.deps().auth.ensure(email, "A");
+  return { b, env, call, member, replaceFetch: (f: typeof fetch) => (fetchFn = f) };
+}
+
+beforeEach(() => {
+  cart.lines = [];
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("worker: billing portal", () => {
+  it("sends a member to the hosted portal with a 303", async () => {
+    const t = setup({ portal: true });
+    const user = await t.member();
+    const res = await t.call("/api/membership/portal");
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe(`https://portal.test/p/${user.id}`);
+    expect(res.headers.get("cache-control")).toBe("no-store");
   });
 
-  it("still open when Pluggie is down, and the API says so in a sentence", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    const { raw, browser, pluggie } = openShop();
-    pluggie.broken.add("catalog_products_list");
-    expect((await raw("/")).status).toBe(200);
-    const answer = await browser().get("/catalogue");
-    expect(answer.status).toBe(503);
-    expect(answer.body.error).toMatch(/Try again/);
-    expect(JSON.stringify(answer.body)).not.toMatch(/E_INTERNAL|catalog_/);
+  it("falls back to the account page with a notice while the portal is off", async () => {
+    const t = setup();
+    await t.member();
+    const res = await t.call("/api/membership/portal");
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe("https://loomhaven.test/#/account?notice=portal");
   });
 
-  it("send security headers and never the token", async () => {
-    const { raw, browser } = openShop();
-    const res = await raw("/");
-    expect(res.headers.get("content-security-policy")).toContain("default-src 'self'");
-    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
-    expect(await res.text()).not.toContain(ENV.PLUGGIE_API_URL);
-    expect(JSON.stringify((await browser().get("/me")).body)).not.toContain(ENV.PLUGGIE_TOKEN);
+  it("answers 404 when the shopper never joined", async () => {
+    const res = await setup({ portal: true }).call("/api/membership/portal");
+    expect(res.status).toBe(404);
   });
 });
 
-describe("the API", () => {
-  it("refuses a request another site made", async () => {
-    const b = openShop().browser();
-    const line = { sku: "harbour-mug-moss", qty: 1 };
-    const other = { origin: "https://evil.example" };
-    expect((await b.send("POST", "/cart", line, other)).status).toBe(403);
-    expect((await b.send("POST", "/cart", line, {})).status).toBe(403);
+describe("worker: backend refusals", () => {
+  const refusing = (status: number, code: string) =>
+    (async () =>
+      new Response(JSON.stringify({ error: "x", code }), { status })) as unknown as typeof fetch;
+
+  async function refused(status: number, code: string) {
+    const t = setup();
+    await t.member();
+    const ok = t.b.fetchFn;
+    t.replaceFetch((async (url: string, init?: RequestInit) =>
+      String(url).includes("/_svc/subscriptions")
+        ? refusing(status, code)(url, init)
+        : ok(url, init)) as unknown as typeof fetch);
+    return t.call("/api/membership");
+  }
+
+  it("keeps a rate limit as 429 with its code", async () => {
+    const res = await refused(429, "E_RATE_LIMITED");
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({
+      error: "the backend refused the request",
+      code: "E_RATE_LIMITED",
+    });
   });
 
-  it("knows its addresses and methods", async () => {
-    const b = openShop().browser();
-    expect((await b.get("/nothing")).status).toBe(404);
-    expect((await b.send("DELETE", "/cart")).status).toBe(405);
-  });
-
-  it("names every field that needs correcting", async () => {
-    const b = openShop().browser();
-    const answer = await b.send("POST", "/sign-up", { name: "", email: "x", password: "short" });
-    expect(answer.status).toBe(422);
-    expect(Object.keys(answer.body.fields).sort()).toEqual(["email", "name", "password"]);
-  });
-
-  it("keeps the setup and job doors shut without their key", async () => {
-    const { raw } = openShop();
-    const call = (path: string, headers = {}) => raw(path, { method: "POST", headers });
-    expect((await call("/ops/tidy")).status).toBe(404);
-    expect((await call("/ops/tidy", { "x-ops-key": "wrong" })).status).toBe(404);
-    expect((await call("/jobs/tidy-demo", { "x-job-key": "wrong" })).status).toBe(404);
-    expect((await call("/jobs/tidy-demo", { "x-job-key": ENV.JOB_SECRET })).status).toBe(200);
-    expect((await call("/ops/toString", { "x-ops-key": ENV.OPS_SECRET })).status).toBe(404);
-  });
-});
-
-describe("accounts", () => {
-  it("set a cookie scripts cannot read, and forget it on signing out", async () => {
-    const b = openShop().browser();
-    const cookie = (await b.signUp("Ada")).headers.getSetCookie()[0] ?? "";
-    for (const flag of ["HttpOnly", "SameSite=Lax", "Secure"]) expect(cookie).toContain(flag);
-    expect((await b.get("/me")).body.visitor.name).toBe("Ada");
-    await b.send("POST", "/sign-out");
-    expect(b.cookies.size).toBe(0);
-    expect((await b.get("/me")).body.visitor).toBeNull();
-  });
-
-  it("refuse a wrong password and a second account with one address", async () => {
-    const { browser } = openShop();
-    await browser().signUp("Ada");
-    expect((await browser().signUp("Ada")).status).toBe(409);
-    const wrong = { email: "ada@example.test", password: "not-the-password" };
-    expect((await browser().send("POST", "/sign-in", wrong)).status).toBe(401);
-  });
-
-  it("can be deleted with the addresses, cart and wishlist", async () => {
-    const { browser, pluggie } = openShop();
-    const b = browser();
-    await b.signUp("Ada");
-    await b.add("harbour-mug-moss");
-    await b.send("PUT", "/wishlist/hearth-throw", { on: true });
-    expect((await b.send("DELETE", "/account")).status).toBe(200);
-    expect(pluggie.people.size).toBe(0);
-    expect([...pluggie.rows("carts"), ...pluggie.rows("wishlists")]).toEqual([]);
-  });
-
-  it("store what people write to the shop", async () => {
-    const { browser, pluggie } = openShop();
-    const letter = { name: "Ada", email: "ada@example.test", message: "Hello" };
-    expect((await browser().send("POST", "/contact", letter)).status).toBe(200);
-    expect(pluggie.letters).toEqual([{ answers: letter }]);
+  it("turns any other refusal into a 502 and logs only the code and status", async () => {
+    const res = await refused(403, "E_FORBIDDEN");
+    expect(res.status).toBe(502);
+    expect(await res.json()).toMatchObject({ code: "E_FORBIDDEN" });
+    expect(console.error).toHaveBeenCalledWith(
+      JSON.stringify({ level: "error", code: "E_FORBIDDEN", status: 403 }),
+    );
   });
 });
 
-describe("session cookie", () => {
-  const visitor = { id: "u1", kind: "user" as const, name: "Zoë", email: "z@example.test" };
-  const exp = Math.floor(Date.now() / 1000) + 60;
-
-  it("round-trips, and fails when changed, expired or signed with another secret", async () => {
-    const cookie = await signSession("s", { ...visitor, exp });
-    expect(await readSession("s", cookie)).toEqual({ ...visitor, exp });
-    expect(await readSession("other", cookie)).toBeNull();
-    const [body, signature] = cookie.split(".");
-    const forged = btoa(JSON.stringify({ ...visitor, id: "u2", exp }));
-    expect(await readSession("s", `${forged}.${signature}`)).toBeNull();
-    expect(await readSession("s", body)).toBeNull();
-    expect(await readSession("s", cookie, Date.now() + 120_000)).toBeNull();
-    expect(await readSession("s", undefined)).toBeNull();
+describe("worker: cart", () => {
+  it("answers zeroes for an empty cart", async () => {
+    const res = await setup().call("/api/cart");
+    expect(await res.json()).toEqual({
+      lines: [],
+      subtotal: 0,
+      shipping: 0,
+      total: 0,
+      currency: CURRENCY,
+    });
   });
-});
 
-it("escapes everything a person typed", () => {
-  const name = `<img src=x onerror="alert('1')">`;
-  expect(html`<b title="${name}">${[name]}</b>`.text).not.toMatch(/<img|"alert/);
+  it("adds the flat shipping fee for a shopper who is not a member", async () => {
+    cart.lines = [{ sku: "mug-s", qty: 2 }];
+    const body = await (await setup().call("/api/cart")).json();
+    expect(body).toMatchObject({
+      subtotal: 4000,
+      shipping: SHIPPING_CENTS,
+      freeShipping: false,
+      total: 4000 + SHIPPING_CENTS,
+    });
+  });
+
+  it("ships free for a member", async () => {
+    cart.lines = [{ sku: "mug-s", qty: 2 }];
+    const t = setup();
+    const user = await t.member();
+    await subscribe(t.b.deps(), user, { price: "circle-monthly", card: "fake:ok" });
+    const body = await (await t.call("/api/cart")).json();
+    expect(body).toMatchObject({ subtotal: 4000, shipping: 0, freeShipping: true, total: 4000 });
+  });
 });

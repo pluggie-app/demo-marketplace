@@ -2,35 +2,27 @@
   "name": "pluggie-demo-marketplace",
   "version": "0.1.0",
   "private": true,
-  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
     "up": "tsx --env-file=.env src/setup.ts",
-    "function": "node scripts/staff-function.mjs",
-    "panel:actions": "node scripts/panel-actions.mjs",
     "up:cli": "node scripts/cli-up.mjs",
-    "dev": "node web/scripts/build.mjs && tsx web/scripts/local.ts",
+    "seed": "tsx --env-file=.env src/seed.ts",
+    "proof": "tsx --env-file=.env src/proof.ts",
+    "proof:membership": "tsx --env-file=.env src/proof-membership.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "lint": "oxlint --deny-warnings",
-    "check": "npm run lint && npm run typecheck && npm test"
+    "test": "vitest run"
   },
   "dependencies": {
     "openapi-fetch": "0.17.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@fontsource-variable/schibsted-grotesk": "^6.0.1",
-    "@fontsource/young-serif": "^6.0.1",
     "@types/node": "^22.20.0",
-    "esbuild": "^0.28.2",
-    "oxlint": "1.99.0",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0",
-    "vitest": "^4.1.12",
-    "yaml": "^2.9.1"
+    "vitest": "^4.1.12"
   }
 }

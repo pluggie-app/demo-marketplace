@@ -42,22 +42,13 @@ export function retryAfter(err: unknown): number | undefined {
   return Number(/retry after (\d+)s/.exec(err.detail)?.[1] ?? 5);
 }
 
-/** How patient a caller is when Pluggie asks it to slow down. */
-export interface Patience {
-  waits: number;
-  /** A longer wait than this fails at once. */
-  seconds: number;
-}
-const SETUP: Patience = { waits: 6, seconds: 120 };
-/** Somebody is watching a page load. */
-export const VISITOR: Patience = { waits: 1, seconds: 2 };
+const MAX_WAITS = 6;
 
 export function createMcp(
   baseUrl: string,
   token: string,
   fetchFn: typeof fetch = fetch,
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
-  patience = SETUP,
 ): Mcp {
   let id = 0;
   const once: Mcp["call"] = async (tool, args, schema) => {
@@ -92,7 +83,7 @@ export function createMcp(
           return await once(tool, args, schema);
         } catch (err) {
           const wait = retryAfter(err);
-          if (wait === undefined || waited >= patience.waits || wait > patience.seconds) throw err;
+          if (wait === undefined || waited >= MAX_WAITS) throw err;
           await sleep((wait + 1) * 1000);
         }
       }
@@ -105,33 +96,4 @@ export function isConflict(err: unknown): boolean {
   return (
     err instanceof McpError && /already|exists|conflict|E_CONFLICT|duplicate/i.test(err.detail)
   );
-}
-
-const toolList = z.object({
-  result: z.object({
-    tools: z.array(z.object({ name: z.string(), inputSchema: z.unknown() })),
-    nextCursor: z.string().optional(),
-  }),
-});
-
-/** Every tool this token may call, with its input schema. */
-export async function listTools(
-  baseUrl: string,
-  token: string,
-): Promise<{ name: string; inputSchema: unknown }[]> {
-  const res = await fetch(`${baseUrl}/api/mcp`, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${token}`,
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
-    },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
-  });
-  const text = await res.text();
-  if (!res.ok) throw new McpError("tools/list", `${res.status} ${text.slice(0, 300)}`);
-  const line = text.startsWith("{")
-    ? text
-    : (text.split("\n").find((l) => l.startsWith("data:")) ?? "").slice(5).trim();
-  return toolList.parse(JSON.parse(line)).result.tools;
 }

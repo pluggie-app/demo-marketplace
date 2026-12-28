@@ -3,8 +3,18 @@ import { z } from "zod";
 import { parseEnv, type Config } from "./env.ts";
 import { ApiError, createManage, type Manage } from "./manage.ts";
 import { createMcp, isConflict, type Mcp } from "./mcp.ts";
-import { isStep, jobs, STEPS } from "./data.ts";
-import { CHANNEL, CURRENCY, KINDS, LOCATION, PRICE_LIST, PRODUCT_TYPE } from "./model.ts";
+import {
+  CHANNEL,
+  CIRCLE_PERKS,
+  CIRCLE_PLANS,
+  CURRENCY,
+  KINDS,
+  LOCATION,
+  PORTAL_ORIGINS,
+  PRICE_LIST,
+  PRODUCT_TYPE,
+  TEMPLATES,
+} from "./model.ts";
 
 const FEATURES = [
   "media",
@@ -13,6 +23,7 @@ const FEATURES = [
   "notify",
   "jobs",
   "webhooks",
+  "subscriptions",
   "pluggie-auth",
 ] as const;
 const PLUGINS = ["cms", "contact_forms"] as const;
@@ -115,6 +126,49 @@ export async function setup(
     mcp.call("payments_merchant_onboard", { country: "us", defaultCurrency: "usd" }, anything),
   );
 
+  console.log("makers circle (subscriptions)");
+  for (const p of CIRCLE_PLANS) {
+    await once(`plan ${p.key}`, () =>
+      mcp.call(
+        "subscriptions_plans_create",
+        { key: p.key, name: p.name, entitlements: [...CIRCLE_PERKS], trialDays: p.trialDays },
+        anything,
+      ),
+    );
+    await once(`price ${p.key}`, () =>
+      mcp.call(
+        "subscriptions_prices_create",
+        { key: p.key, plan: p.key, currency: "usd_cents", amount: p.cents, interval: p.interval },
+        anything,
+      ),
+    );
+  }
+  await once("portal return origins", () =>
+    mcp.call("subscriptions_settings_update", { portalReturnOrigins: PORTAL_ORIGINS }, anything),
+  );
+
+  console.log("notify templates");
+  for (const t of TEMPLATES) {
+    await once(`template ${t.key}`, () =>
+      mcp.call(
+        "notify_templates_create",
+        {
+          key: t.key,
+          category: "orders",
+          transactional: true,
+          variables: Object.fromEntries(
+            ["number", "name", "total"].map((v) => [v, { type: "string", required: false }]),
+          ),
+          content: {
+            email: { subject: t.subject, text: t.text },
+            in_app: { title: t.title, body: t.body },
+          },
+        },
+        anything,
+      ),
+    );
+  }
+
   console.log("webhooks");
   for (const type of ["marketplace.order.paid", "marketplace.order.shipped"]) {
     await once(`event type ${type}`, () =>
@@ -126,15 +180,29 @@ export async function setup(
     );
   }
 
-  console.log("shop data");
-  for (const name of Object.keys(STEPS)) {
-    if (!isStep(name) || name === "invented") continue;
-    console.log(`  ${name}: ${await STEPS[name](mcp)}`);
-  }
-
   if (workerUrl) {
-    if (!jobSecret) throw new Error("WORKER_URL needs JOB_SECRET, the key the Worker checks on /jobs");
-    console.log(`jobs: ${await jobs(mcp, workerUrl, jobSecret)}`);
+    if (!jobSecret)
+      throw new Error(
+        "WORKER_URL needs JOB_SECRET, the key the Worker checks on /jobs/abandoned-carts",
+      );
+    console.log("jobs");
+    await once("job abandoned-carts", () =>
+      mcp.call(
+        "jobs_create",
+        {
+          name: "abandoned-carts",
+          description:
+            "Hourly: remind shoppers about carts left for an hour and release expired holds.",
+          triggers: [{ kind: "cron", cron: "0 * * * *", timezone: "UTC", input: {} }],
+          action: {
+            kind: "webhook",
+            url: `${workerUrl}/jobs/abandoned-carts?key=${encodeURIComponent(jobSecret)}`,
+            method: "POST",
+          },
+        },
+        anything,
+      ),
+    );
   }
   return { planned: plan.changes.length, identicalAfter: again.identical };
 }
