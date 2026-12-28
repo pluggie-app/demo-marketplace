@@ -122,7 +122,9 @@ export const overview = desk("Overview", async () => {
             (d) =>
               html`<tr>
                 <th scope="row"><a href="/staff/disputes/${d.ref}">${d.ref}</a></th>
-                <td data-label="Problem">${PROBLEMS[d.problem]}<small>${d.maker}</small></td>
+                <td data-label="Problem">
+                  <div class="stack">${PROBLEMS[d.problem]}<small>${d.maker}</small></div>
+                </td>
                 <td data-label="Owner">${d.owner || "Nobody"}</td>
                 <td data-label="Due">${dueFlag(d)}</td>
               </tr>`,

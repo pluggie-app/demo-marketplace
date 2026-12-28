@@ -652,6 +652,12 @@ body[data-area="staff"] main {
     content: attr(data-label);
     color: var(--muted);
   }
+  .phone-list .stack {
+    display: grid;
+    justify-items: end;
+    gap: 0.15rem;
+    text-align: right;
+  }
   .phone-list :is(th, td):empty {
     display: none;
   }

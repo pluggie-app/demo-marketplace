@@ -26,7 +26,7 @@ const row = (d: DisputeRow): Html =>
     <td data-label="Buyer">${d.buyer}</td>
     <td data-label="Maker">${d.maker}</td>
     <td data-label="Status">
-      ${STATUS[d.status]}${d.toApprove && html` <span class="flag">Refund to approve</span>`}${d.outcome && d.status === "closed" && html`<small>${OUTCOMES[d.outcome]}</small>`}
+      <div class="stack">${STATUS[d.status]}${d.toApprove && html` <span class="flag">Refund to approve</span>`}${d.outcome && d.status === "closed" && html`<small>${OUTCOMES[d.outcome]}</small>`}</div>
     </td>
     <td data-label="Owner">${d.owner || html`<span class="flag">Nobody</span>`}</td>
     <td data-label="${d.closedAt ? "Closed" : "Due"}">
