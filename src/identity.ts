@@ -25,6 +25,8 @@ export interface Identity {
 
 export interface SignInOptions {
   google: boolean;
+  /** Whether Auth sends people back to this shop. */
+  returns: boolean;
   /** Text the sign-in pages must show while Pluggie's shared keys are in use. */
   notice: string | null;
 }
@@ -118,7 +120,7 @@ export function createIdentity(
       // Auth names this origin only when people may be sent back to it.
       const returns = res.headers.get("access-control-allow-origin") === origin;
       const google = returns && (methods.google || sharedConnections.includes("google"));
-      return { google, notice: google ? notice : null };
+      return { google, returns, notice: google ? notice : null };
     },
     googleUrl: (returnTo) =>
       `${door}/id/${environment}/authorize/google?redirect_to=${encodeURIComponent(returnTo)}`,

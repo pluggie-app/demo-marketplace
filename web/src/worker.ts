@@ -92,7 +92,11 @@ async function operate(request: Request, env: Env, url: URL, step: string): Prom
   const mcp = createMcp(env.PLUGGIE_API_URL, env.PLUGGIE_TOKEN, (...a) => fetch(...a));
   try {
     if (step === "jobs") return json({ done: await jobs(mcp, url.origin, env.JOB_SECRET) });
-    if (step === "return-address") return json({ done: await allowReturn(mcp, url.origin) });
+    if (step === "return-address") {
+      const settings = await allowReturn(mcp, url.origin);
+      const identity = createIdentity(env.PLUGGIE_API_URL, env.PLUGGIE_PROJECT, env.PLUGGIE_TOKEN);
+      return json({ done: { ...settings, offers: await identity.options(url.origin) } });
+    }
     if (step === "account" || step === "close-account") {
       const input = accountInput.parse(await request.json());
       const look = await lookAtAccount(mcp, input);

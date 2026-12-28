@@ -180,7 +180,7 @@ async function signInOptions(ask: Ask): Promise<SignInOptions> {
     return await ask.identity.options(new URL(ask.request.url).origin);
   } catch (err) {
     logged("sign-in options", err);
-    return { google: false, notice: null };
+    return { google: false, returns: false, notice: null };
   }
 }
 
