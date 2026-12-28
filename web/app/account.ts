@@ -4,6 +4,8 @@ import type { Dispute } from "../../src/disputes.ts";
 import type { Order, Parcel } from "../../src/orders.ts";
 import type { Address } from "../../src/shopper.ts";
 import type { InboxItem } from "../src/pluggie/inbox.ts";
+import { GOOGLE_START, problemText } from "../../src/social.ts";
+import type { SignInOptions } from "../../src/identity.ts";
 import { addressFields, readAddress } from "./checkout.ts";
 import { html, must, type Html } from "./html.ts";
 import { need, type Screen, type View, type Visit } from "./screens.ts";
@@ -33,10 +35,47 @@ const withNext = (visit: Visit, path: string): string => {
   return next ? `${path}?next=${encodeURIComponent(next)}` : path;
 };
 
+const GOOGLE_MARK = html`<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">
+  <path
+    fill="#4285f4"
+    d="M46 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h12.4a10.6 10.6 0 0 1-4.6 7v5.8h7.5C43.7 37.3 46 31.4 46 24.5z"
+  />
+  <path
+    fill="#34a853"
+    d="M24 47c6.2 0 11.4-2.1 15.3-5.7l-7.5-5.8c-2.1 1.4-4.7 2.2-7.8 2.2-6 0-11-4-12.8-9.5H3.5v6C7.4 41.9 15.1 47 24 47z"
+  />
+  <path fill="#fbbc05" d="M11.2 28.2a13.8 13.8 0 0 1 0-8.4v-6H3.5a23 23 0 0 0 0 20.4z" />
+  <path
+    fill="#ea4335"
+    d="M24 10.3c3.4 0 6.4 1.2 8.8 3.4l6.6-6.6C35.4 3.3 30.2 1 24 1 15.1 1 7.4 6.1 3.5 13.8l7.7 6C13 14.3 18 10.3 24 10.3z"
+  />
+</svg>`;
+
+/** Google, when Pluggie Auth offers it. `target` makes the browser itself follow the link. */
+async function googleDoor(visit: Visit): Promise<Html> {
+  const offer = await get<SignInOptions>("/sign-in/options").catch((err: unknown) => {
+    console.error(err);
+    return null;
+  });
+  const problem = problemText(visit.query.get("problem"));
+  return html`${problem && html`<p class="note" role="alert">${problem}</p>`}
+  ${
+    offer?.google &&
+    html`<div class="stack">
+      <a class="button plain wide" href="${withNext(visit, GOOGLE_START)}" target="_self"
+        >${GOOGLE_MARK}Continue with Google</a
+      >
+      ${offer.notice && html`<p class="hint">${offer.notice}</p>`}
+      <p class="or"><span>or use your e-mail</span></p>
+    </div>`
+  }`;
+}
+
 export const signIn: View = async (visit) => ({
   title: "Sign in",
   body: html`<div class="narrow">
     <h1>Sign in</h1>
+    ${await googleDoor(visit)}
     <form id="sign-in" class="stack">
       ${field({ name: "email", label: "E-mail", type: "email", autocomplete: "username", problem: "Enter your e-mail address, like you@example.com." })}
       ${field({ name: "password", label: "Password", type: "password", autocomplete: "current-password", problem: "Enter your password." })}
@@ -69,6 +108,7 @@ export const signUp: View = async (visit) => ({
   body: html`<div class="narrow">
     <h1>Create an account</h1>
     <p class="lead">Follow your orders, keep addresses and review what you bought.</p>
+    ${await googleDoor(visit)}
     <form id="sign-up" class="stack">
       ${field({ name: "name", label: "Name", autocomplete: "name", problem: "Tell us your name." })}
       ${field({ name: "email", label: "E-mail", type: "email", autocomplete: "username", problem: "Enter an e-mail address, like you@example.com." })}

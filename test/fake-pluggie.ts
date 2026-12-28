@@ -43,23 +43,31 @@ const clause = z.object({ field: z.string(), op: z.string(), value: z.unknown() 
 function holds(data: Data, condition: unknown): boolean {
   const { not, any } = record.parse(condition);
   if (not) return !holds(data, not);
-  if (any) return z.array(z.unknown()).parse(any).some((c) => holds(data, c));
+  if (any)
+    return z
+      .array(z.unknown())
+      .parse(any)
+      .some((c) => holds(data, c));
   const w = clause.parse(condition);
   const have = data[w.field] ?? undefined;
   if (w.op === "eq") return have === w.value;
   if (w.op === "exists") return (have !== undefined) === w.value;
-  if (w.op === "lt")
-    return typeof have === "number" && have < z.number().parse(w.value);
+  if (w.op === "lt") return typeof have === "number" && have < z.number().parse(w.value);
   if (w.op === "lte") return typeof have === "number" && have <= z.number().parse(w.value);
   if (w.op === "startsWith") return typeof have === "string" && have.startsWith(text(w.value));
   if (w.op === "in") return z.array(z.unknown()).parse(w.value).includes(have);
   throw new Refusal(`E_INVALID unknown operator ${w.op}`);
 }
 const matches = (data: Data, conditions: unknown): boolean =>
-  z.array(z.unknown()).parse(conditions ?? []).every((c) => holds(data, c));
+  z
+    .array(z.unknown())
+    .parse(conditions ?? [])
+    .every((c) => holds(data, c));
 
 const order = z.object({ field: z.string(), dir: z.enum(["asc", "desc"]) }).optional();
-function by(input: unknown): (a: { data: Record<string, unknown> }, b: { data: Record<string, unknown> }) => number {
+function by(
+  input: unknown,
+): (a: { data: Record<string, unknown> }, b: { data: Record<string, unknown> }) => number {
   const o = order.parse(input);
   if (!o) return () => 0;
   const sign = o.dir === "asc" ? 1 : -1;
@@ -98,7 +106,11 @@ export function createFakePluggie(environment = "env") {
   };
   const checkUnique = (collection: string, data: Data): void => {
     const field = UNIQUE[collection];
-    if (field && data[field] !== undefined && rows(collection).some((e) => e.data[field] === data[field]))
+    if (
+      field &&
+      data[field] !== undefined &&
+      rows(collection).some((e) => e.data[field] === data[field])
+    )
       throw new Refusal(`E_CONFLICT ${field} already exists`);
   };
   const add = (collection: string, data: Data): Entry => {
@@ -116,8 +128,7 @@ export function createFakePluggie(environment = "env") {
   };
   const free = (sku: string): number => {
     let held = 0;
-    for (const lines of holds.values())
-      for (const l of lines) if (l.sku === sku) held += l.qty;
+    for (const lines of holds.values()) for (const l of lines) if (l.sku === sku) held += l.qty;
     return (stock.get(sku) ?? 0) - held;
   };
   const product = (ref: unknown) => {
@@ -126,7 +137,23 @@ export function createFakePluggie(environment = "env") {
     return found;
   };
 
+  const google = {
+    offer: "off" as "off" | "own" | "shared",
+    origins: [] as string[],
+    /** One-time codes, each with the person who came back from Google. */
+    codes: new Map<string, { id: string; email: string | null; name: string | null }>(),
+  };
   const tools: Record<string, Tool> = {
+    auth_settings_get: () => ({ allowedOrigins: google.origins, turnedOff: [] }),
+    auth_settings_set: (a) => {
+      google.origins = z.array(z.string()).parse(a.allowedOrigins);
+      return { allowedOrigins: google.origins, turnedOff: [] };
+    },
+    auth_users_get: ({ id }) => {
+      const found = [...people.values()].find((p) => p.id === id);
+      if (!found) throw new Refusal("E_AUTH_USER_NOT_FOUND There is no such user.");
+      return { id: found.id, email: found.email, createdAt: "2026-12-01T00:00:00.000Z" };
+    },
     query_entries: (a) => ({
       entries: rows(a.collection)
         .filter((e) => matches(e.data, a.where))
@@ -242,7 +269,12 @@ export function createFakePluggie(environment = "env") {
         refunded: 0,
       };
       payments.set(key, made);
-      return { payment: { id: made.id, status: /3ds/.test(text(a.method)) ? "requires_action" : "succeeded" } };
+      return {
+        payment: {
+          id: made.id,
+          status: /3ds/.test(text(a.method)) ? "requires_action" : "succeeded",
+        },
+      };
     },
     payments_refunds_create(a) {
       const p = [...payments.values()].find((one) => one.id === a.paymentId);
@@ -281,7 +313,11 @@ export function createFakePluggie(environment = "env") {
       .object({ params: z.object({ name: z.string(), arguments: record }) })
       .parse(body);
     const answer = (value: string, isError = false) =>
-      json({ jsonrpc: "2.0", id: 1, result: { isError, content: [{ type: "text", text: value }] } });
+      json({
+        jsonrpc: "2.0",
+        id: 1,
+        result: { isError, content: [{ type: "text", text: value }] },
+      });
     const tool = tools[params.name];
     try {
       if (!tool) throw new Refusal(`E_UNKNOWN_TOOL ${params.name}`);
@@ -298,7 +334,25 @@ export function createFakePluggie(environment = "env") {
     password: z.string(),
     name: z.string().optional(),
   });
+  function options(origin: string | null): Response {
+    if (broken.has("auth_options")) return json({ code: "E_INTERNAL" }, 500);
+    const shared = google.offer === "shared";
+    const res = json({
+      methods: { password: true, google: google.offer !== "off" },
+      sharedConnections: shared ? ["google"] : [],
+      notice: shared ? "Development sign-in by Pluggie. Not for production." : null,
+    });
+    if (origin && google.origins.includes(origin))
+      res.headers.set("access-control-allow-origin", origin);
+    return res;
+  }
   function auth(path: string, body: unknown): Response {
+    if (path === "/handoff") {
+      const { code } = z.object({ code: z.string() }).parse(body);
+      const user = google.codes.get(code);
+      if (!google.codes.delete(code)) return json({ code: "E_AUTH_CODE_INVALID" }, 400);
+      return json({ status: "signed_in", refreshToken: "refresh", user });
+    }
     if (path === "/sign-out") return json({});
     const c = credentials.parse(body);
     const known = people.get(c.email);
@@ -319,6 +373,7 @@ export function createFakePluggie(environment = "env") {
     const body: unknown = request.method === "POST" ? await request.json() : null;
     if (path === "/api/mcp") return useTool(body);
     const door = `/api/v1/_svc/auth/id/${environment}`;
+    if (path === `${door}/options`) return options(request.headers.get("origin"));
     if (path.startsWith(door)) return auth(path.slice(door.length), body);
     if (path.startsWith("/api/v1/_svc/auth/v1/users/") && request.method === "DELETE") {
       for (const [email, p] of people)
@@ -370,6 +425,21 @@ export function createFakePluggie(environment = "env") {
     if (!person) throw new Error(`nobody signed up as ${email}`);
     return person.id;
   };
-  return { fetchFn, rows, free, prices, payments, messages, events, letters, people, broken, room, add, userId };
+  return {
+    fetchFn,
+    rows,
+    free,
+    prices,
+    payments,
+    messages,
+    events,
+    letters,
+    people,
+    google,
+    broken,
+    room,
+    add,
+    userId,
+  };
 }
 export type FakePluggie = ReturnType<typeof createFakePluggie>;

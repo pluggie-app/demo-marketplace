@@ -6,10 +6,11 @@ import { cookieOf, failure, json } from "./http.ts";
 import { headFor, shell } from "./shell.ts";
 import { createInbox } from "./pluggie/inbox.ts";
 import { createPluggie } from "./pluggie/client.ts";
+import { accountInput, closeAccount, lookAtAccount } from "../../src/account.ts";
 import { ShopError } from "../../src/errors.ts";
 import { createIdentity } from "../../src/identity.ts";
 import { makeRoom } from "../../src/room.ts";
-import { isStep, jobs, STEPS, tidy } from "../../src/data.ts";
+import { allowReturn, isStep, jobs, STEPS, tidy } from "../../src/data.ts";
 import { createMcp, listTools, VISITOR } from "../../src/mcp.ts";
 import { panelEvent, runPanelAction } from "../../src/panel-actions.ts";
 import { readSession, sameText } from "../../src/session.ts";
@@ -91,6 +92,16 @@ async function operate(request: Request, env: Env, url: URL, step: string): Prom
   const mcp = createMcp(env.PLUGGIE_API_URL, env.PLUGGIE_TOKEN, (...a) => fetch(...a));
   try {
     if (step === "jobs") return json({ done: await jobs(mcp, url.origin, env.JOB_SECRET) });
+    if (step === "return-address") return json({ done: await allowReturn(mcp, url.origin) });
+    if (step === "account" || step === "close-account") {
+      const input = accountInput.parse(await request.json());
+      const look = await lookAtAccount(mcp, input);
+      if (step === "account") return json({ done: look });
+      if (!look.exists || !look.emailMatches) return json({ failed: "no such account" }, 404);
+      const identity = createIdentity(env.PLUGGIE_API_URL, env.PLUGGIE_PROJECT, env.PLUGGIE_TOKEN);
+      await closeAccount(mcp, identity, { ...input, kind: "user", name: "", exp: 0 });
+      return json({ done: await lookAtAccount(mcp, input) });
+    }
     if (step === "tools") {
       const names = (url.searchParams.get("names") ?? "").split(",");
       const tools = await listTools(env.PLUGGIE_API_URL, env.PLUGGIE_TOKEN);

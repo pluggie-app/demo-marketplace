@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { z } from "zod";
 import { createFakePluggie } from "../../test/fake-pluggie.ts";
 import worker from "../src/worker.ts";
 
@@ -21,7 +22,11 @@ const TYPES: Record<string, string> = {
   ".webmanifest": "application/manifest+json",
 };
 
-globalThis.fetch = createFakePluggie().fetchFn;
+const pluggie = createFakePluggie();
+// GOOGLE=own or GOOGLE=shared shows the button; there is no Google here to go to.
+pluggie.google.offer = z.enum(["off", "own", "shared"]).parse(process.env.GOOGLE ?? "off");
+pluggie.google.origins.push(`http://localhost:${PORT}`);
+globalThis.fetch = pluggie.fetchFn;
 const env = {
   PLUGGIE_API_URL: "https://pluggie.invalid",
   PLUGGIE_PROJECT: "env",
