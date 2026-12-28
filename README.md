@@ -47,7 +47,8 @@ Payments run in test mode. No real card is accepted and no money moves. The samp
 - `web/src/` is the Worker, `web/app/` the screens and `web/shared/routes.ts` every address.
 - `art/` draws the product pictures. They are made for this project by its own scripts.
 - `test/` runs the real Worker against Pluggie in memory (`fake-pluggie.ts`).
-- `pluggie.yaml` is the content configuration.
+- `functions/staff-action.ts` is the one Function behind the staff panel's buttons. It passes a press to the Worker, where `src/panel-actions.ts` runs the same refund, stock and payout code as `/staff`.
+- `pluggie.yaml` is the content configuration, and `panel.yaml` the staff panel made with Pluggie's Panels: its pages, roles, buttons and reports. The panel is prepared and not switched on ([GAPS.md](GAPS.md)).
 
 ## Work on it
 

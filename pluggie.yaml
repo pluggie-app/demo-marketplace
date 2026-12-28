@@ -273,6 +273,12 @@ content:
         - name: cancelled_at
           type: number
           label: Cancelled at (ms)
+        - name: placed_on
+          type: date
+          label: Placed
+        - name: refund_asked_at
+          type: number
+          label: Refund asked at (ms)
       publicWrite: false
     pages:
       displayName: Pages
@@ -452,6 +458,9 @@ content:
         - name: cancelled_at
           type: number
           label: Cancelled at (ms)
+        - name: placed_on
+          type: date
+          label: Placed
       publicWrite: false
     refunds:
       displayName: Refunds
@@ -512,6 +521,9 @@ content:
         - name: done_at
           type: number
           label: Done at (ms)
+        - name: done_on
+          type: date
+          label: Paid back
       access:
         private: true
       publicWrite: false
@@ -640,6 +652,15 @@ content:
             - sample
             - review
             - open
+        - name: paid_out
+          type: number
+          label: Paid out in cents
+        - name: paid_out_on
+          type: date
+          label: Last payout
+        - name: stock_changed_on
+          type: date
+          label: Last stock change
       publicWrite: false
     wishlists:
       displayName: Wishlists
